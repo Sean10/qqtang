@@ -7,12 +7,11 @@ import (
 	"qqtang/internal/game/mapdata"
 )
 
-// GridFromCompetitiveMap accepts only the native ordinary rule. Boss overlays
-// may share this base grid, but Boss objects and their AI remain outside the
-// restricted engine.
+// The native collision grid is shared by ordinary and team objective matches.
+// Objective state and victory decisions stay with the match rules.
 func GridFromCompetitiveMap(entry mapdata.CompetitiveMap) (Grid, error) {
-	if entry.NativeRule != 1 || entry.Rule != mapdata.CompetitiveRuleOrdinary {
-		return Grid{}, fmt.Errorf("competitive map %d uses native rule %d/%s, want ordinary rule 1", entry.ID, entry.NativeRule, entry.Rule)
+	if !supportsNativeSimulation(entry) {
+		return Grid{}, fmt.Errorf("competitive map %d uses unsupported rule %d/%s", entry.ID, entry.NativeRule, entry.Rule)
 	}
 	field := entry.Battlefield
 	if field.Width == 0 || field.Height == 0 || len(field.Cells) != int(field.Width)*int(field.Height) {
@@ -47,7 +46,11 @@ func GridFromCompetitiveMap(entry mapdata.CompetitiveMap) (Grid, error) {
 	return grid, nil
 }
 
-// ValidateNativeRuntimeMap reports whether every possible rule-1 input of a
+func supportsNativeSimulation(m mapdata.CompetitiveMap) bool {
+	return (m.NativeRule == 1 && m.Rule == mapdata.CompetitiveRuleOrdinary) || m.SupportsTeamAI()
+}
+
+// ValidateNativeRuntimeMap reports whether every possible combat input of a
 // map is covered by the restricted engine. The check is static: eligibility
 // must not change with ItemSeed merely because an unsupported wall-item rule
 // happened not to roll in one match.
@@ -120,6 +123,7 @@ func ConfigFromCompetitiveMap(entry mapdata.CompetitiveMap, options CompetitiveM
 	rules := options.Rules
 	rules.StartClockMS = NativeRoundStartClockMS
 	rules.RoundDurationMS = spec.RoundDurationMS
+	rules.TimedRespawn = entry.SupportsTeamAI()
 	rules.BombFuseMS = NativeBombFuseMS
 	rules.FlameDurationMS = NativeFlameDurationMS
 	rules.ActorHalfSizePixels = NativeActorHalfSizePixels
@@ -140,6 +144,9 @@ func ConfigFromCompetitiveMap(entry mapdata.CompetitiveMap, options CompetitiveM
 		}
 		supply := entry.PlanCompetitiveSupply(options.ItemSeed, roles, false)
 		items, delayed = supply.WallItems, supply.DelayedItems
+		if entry.Rule == mapdata.CompetitiveRuleSculpture {
+			items = append(items, entry.CompetitiveObjectiveSceneItems(1, options.ItemSeed)...)
+		}
 	}
 	pickups, err := HiddenPickupsFromCompetitiveWallItems(entry, options.ItemSeed, items)
 	if err != nil {
@@ -272,16 +279,19 @@ func HiddenPickupsFromCompetitiveMap(entry mapdata.CompetitiveMap, itemSeed uint
 // Differential replay uses this boundary so a historical server roll is not
 // silently replaced by the current local policy.
 func HiddenPickupsFromCompetitiveWallItems(entry mapdata.CompetitiveMap, itemSeed uint32, items []mapdata.CompetitiveWallItem) ([]Pickup, error) {
-	if entry.NativeRule != 1 || entry.Rule != mapdata.CompetitiveRuleOrdinary {
-		return nil, fmt.Errorf("competitive map %d uses native rule %d/%s, want ordinary rule 1", entry.ID, entry.NativeRule, entry.Rule)
+	if !supportsNativeSimulation(entry) {
+		return nil, fmt.Errorf("competitive map %d uses unsupported rule %d/%s", entry.ID, entry.NativeRule, entry.Rule)
 	}
 	for index, item := range items {
 		if item.SceneID == 0 || item.Quantity <= 0 {
 			return nil, fmt.Errorf("competitive map %d recorded wall item %d has invalid scene/quantity %d/%d", entry.ID, index, item.SceneID, item.Quantity)
 		}
-		if _, _, supported := supportedPickupEffect(item.SceneID); !supported {
+		if _, _, supported := supportedPickupEffect(item.SceneID); !supported || (IsSculptureFragment(item.SceneID) && entry.Rule != mapdata.CompetitiveRuleSculpture) {
 			return nil, fmt.Errorf("competitive map %d recorded wall item %d uses unsupported scene ID %d", entry.ID, index, item.SceneID)
 		}
+	}
+	if entry.Rule == mapdata.CompetitiveRuleSculpture {
+		return placeSculpturePickups(entry, itemSeed, items)
 	}
 	return PlaceHiddenPickups(itemSeed, competitiveCells(entry.HiddenItemCells), items)
 }

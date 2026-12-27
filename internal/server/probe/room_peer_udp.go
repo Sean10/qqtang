@@ -683,8 +683,13 @@ func (server *Server) handleCompetitiveAIVirtualRoomPeer(connection *net.UDPConn
 		return false
 	}
 	sender, err := server.validateLegacyUDPSender(packet.Header, remote)
-	if err != nil || sender.CurrentGameID == 0 {
+	if err != nil {
 		return false
+	}
+	// A waiting-room preview has no active match or gameplay endpoint.
+	// Ignore its pre-game probe; register the route only after Start.
+	if sender.CurrentGameID == 0 {
+		return sender.teamPreview.contains(packet.RoomPeer.TargetPlayerID, packet.RoomPeer.TargetUIN)
 	}
 	runtime := server.competitiveAIRuntimeForGame(sender.CurrentGameID)
 	if runtime == nil {

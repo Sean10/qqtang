@@ -11,9 +11,16 @@ import (
 
 	"qqtang/internal/game/battleai"
 	"qqtang/internal/game/battleengine"
+	"qqtang/internal/game/mapdata"
 	"qqtang/internal/game/match"
 	"qqtang/internal/protocol/game"
 )
+
+// Transport tests use their own scripted actions, without tactical overrides.
+func newLiveCompetitiveAIRuntime(roomID uint16, m mapdata.CompetitiveMap, data game.GameBeginData, players []match.CompetitiveParticipant, free bool, base battleengine.Policy, tick uint32) (*liveCompetitiveAIRuntime, error) {
+	cfg := CompetitiveAIConfig{TickMS: tick, Difficulty: "classic"}
+	return cfg.newLiveCompetitiveAIRuntime(roomID, m, data, players, free, base)
+}
 
 type competitiveAIActorPolicyFactoryProbe struct {
 	created int

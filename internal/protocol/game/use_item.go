@@ -7,6 +7,10 @@ import (
 
 const worldUseItemWireSize = 30
 
+// SculptureDropItemID is the in-round action for putting a carried fragment
+// on the ground. A statue delivery uses RequestPutBun instead.
+const SculptureDropItemID = 66
+
 // WorldUseItemEvent is REQUEST_USE_ITEM/NOTIFY_PLAYER_USE_ITEM. This is the
 // in-match world-item path: its ItemID identifies a transient item distributed
 // into the battlefield, not an account inventory row. Prepared account props

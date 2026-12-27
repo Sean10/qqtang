@@ -200,6 +200,10 @@ type competitiveAIHeldDirectionPolicy struct {
 // bomb/item pulses are emitted only on the decision that selected them.
 type competitiveAIDecisionCadencePolicy struct {
 	base           battleengine.Policy
+	fixedReaction  bool
+	stopAt         int32
+	bombGap        uint32
+	nextBomb       uint32
 	steps          uint32
 	initialWait    uint32
 	remainingSteps uint32
@@ -233,6 +237,19 @@ func (policy *competitiveAIDecisionCadencePolicy) choose(snapshot *battleengine.
 	held := policy.cached
 	held.PlaceBomb = false
 	held.UseActionID = 0
+	// Easy levels can release a blocked key, but cannot take another
+	// decision on a 20 ms physics tick or emit repeated placement pulses.
+	if policy.fixedReaction && policy.initialized && policy.remainingSteps > 0 {
+		policy.remainingSteps--
+		if policy.stopAt != 0 && reachedLane(observation, held.Move, policy.stopAt) {
+			policy.cached.Move = battleengine.DirectionNone
+			return battleengine.Action{PlayerID: observation.PlayerID}, nil
+		}
+		if competitiveAIActionAllowed(legal, held) {
+			return held, nil
+		}
+		return battleengine.Action{PlayerID: observation.PlayerID}, nil
+	}
 	canReuse := policy.initialized && policy.remainingSteps > 0 &&
 		competitiveAIActionAllowed(legal, held) &&
 		(snapshot == nil || !snapshot.NeedsImmediatePolicyDecision(observation.PlayerID))
@@ -244,7 +261,7 @@ func (policy *competitiveAIDecisionCadencePolicy) choose(snapshot *battleengine.
 		chosen battleengine.Action
 		err    error
 	)
-	if snapshotPolicy, ok := policy.base.(battleengine.SnapshotPolicy); ok {
+	if snapshotPolicy, ok := policy.base.(battleengine.SnapshotPolicy); ok && snapshot != nil {
 		chosen, err = snapshotPolicy.ChooseActionWithSnapshot(snapshot, observation, legal)
 	} else {
 		chosen, err = policy.base.ChooseAction(observation, legal)
@@ -252,7 +269,26 @@ func (policy *competitiveAIDecisionCadencePolicy) choose(snapshot *battleengine.
 	if err != nil {
 		return battleengine.Action{}, err
 	}
+	if policy.fixedReaction && snapshot != nil {
+		chosen = avoidWalkingBackIntoBlast(snapshot, observation, chosen)
+	}
+	if chosen.PlaceBomb && policy.bombGap > 0 {
+		if observation.ClockMS < policy.nextBomb {
+			chosen.PlaceBomb = false
+		} else if snapshot != nil {
+			chosen, err = placementWithRetreat(snapshot, chosen, legal, policy.steps*competitiveAIWorldTickMS)
+			if err != nil {
+				return battleengine.Action{}, err
+			}
+		}
+		if chosen.PlaceBomb {
+			policy.nextBomb = observation.ClockMS + policy.bombGap
+		}
+	}
 	policy.cached = chosen
+	if policy.fixedReaction {
+		policy.stopAt = nextLane(observation, chosen.Move)
+	}
 	policy.initialized = true
 	policy.remainingSteps = policy.steps - 1
 	return chosen, nil
@@ -345,11 +381,7 @@ func competitiveAILivePolicy(base battleengine.Policy, decisionSteps, initialWai
 	if decisionSteps == 0 {
 		decisionSteps = 1
 	}
-	// The cadence mirrors the environment's decision interval and only holds
-	// the last selected key between inferences. Do not wrap the actor in a
-	// tactical controller or direction-confirmation filter: those rewrite legal
-	// model decisions, make deployment differ from formal evaluation and prevent
-	// learned high-risk techniques such as late escape and rapid reversals.
+	// Cadence only holds the last key. The selected strategy runs at decision time.
 	return &competitiveAIDecisionCadencePolicy{
 		base: base, steps: decisionSteps, initialWait: initialWaitSteps,
 	}
@@ -388,9 +420,11 @@ type liveCompetitiveAIRuntime struct {
 	roomID              uint16
 	gameID              uint32
 	mapID               uint32
+	difficulty          string
 	decisionTick        time.Duration
 	worldTick           time.Duration
 	nativeGameStartedAt time.Time
+	routeRefreshedAt    time.Time
 	runtime             *battleengine.Runtime
 	humanIDs            map[uint16]struct{}
 	virtualIDs          map[uint16]struct{}
@@ -422,26 +456,24 @@ type liveCompetitiveAIRuntime struct {
 	// roomProjections are the temporary NOTIFY_ENTER_ROOM_OLD identities that
 	// must be removed after GAME_OVER. They never enter authoritative room state.
 	roomProjections []competitiveAIRoomProjection
+	objectives      map[uint16]*teamObjective
 
 	stop     chan struct{}
 	stopOnce sync.Once
 }
 
-func newLiveCompetitiveAIRuntime(
+func (cfg CompetitiveAIConfig) newLiveCompetitiveAIRuntime(
 	roomID uint16,
 	selectedMap mapdata.CompetitiveMap,
 	gameData game.GameBeginData,
 	participants []match.CompetitiveParticipant,
 	freeRule bool,
 	policy battleengine.Policy,
-	tickMS uint32,
 ) (*liveCompetitiveAIRuntime, error) {
 	if roomID == 0 || gameData.GameID == 0 || policy == nil {
 		return nil, fmt.Errorf("competitive AI runtime identity or policy is incomplete")
 	}
-	if tickMS == 0 {
-		tickMS = 100
-	}
+	tickMS := cfg.preset().DecisionMS
 	worldTickMS := competitiveAIWorldTickMS
 	if tickMS < worldTickMS {
 		worldTickMS = tickMS
@@ -452,6 +484,7 @@ func newLiveCompetitiveAIRuntime(
 	policies := make(map[uint16]battleengine.Policy)
 	humanIDs := make(map[uint16]struct{})
 	virtualIDs := make(map[uint16]struct{})
+	objectives := teamObjectives(selectedMap, participants)
 	for index, participant := range participants {
 		source := battleengine.ParticipantHuman
 		if participant.Source == match.CompetitiveParticipantVirtualAI {
@@ -471,7 +504,11 @@ func newLiveCompetitiveAIRuntime(
 				actorPolicy = factory.NewActorPolicy()
 			}
 			phase := competitiveAIDecisionPhase(gameData.GameID, gameData.SpawnSeed, gameData.ItemSeed, participant.PlayerID, decisionSteps)
-			policies[participant.PlayerID] = competitiveAILivePolicy(actorPolicy, decisionSteps, phase)
+			var decision objectiveDecision
+			if goal := objectives[participant.PlayerID]; goal != nil {
+				decision = goal.choose
+			}
+			policies[participant.PlayerID] = cfg.livePolicy(actorPolicy, decision, participant.PlayerID, decisionSteps, phase)
 			virtualIDs[participant.PlayerID] = struct{}{}
 		} else {
 			humanIDs[participant.PlayerID] = struct{}{}
@@ -498,6 +535,7 @@ func newLiveCompetitiveAIRuntime(
 		return nil, err
 	}
 	live := &liveCompetitiveAIRuntime{
+		objectives: objectives, difficulty: cfg.preset().ID,
 		roomID: roomID, gameID: gameData.GameID, mapID: selectedMap.ID,
 		decisionTick: time.Duration(projectionTickMS) * time.Millisecond,
 		worldTick:    time.Duration(worldTickMS) * time.Millisecond,
@@ -619,6 +657,7 @@ func (server *Server) installCompetitiveAIRuntime(runtime *liveCompetitiveAIRunt
 	server.stageCompetitiveAIRuntime(runtime)
 	runtime.startOnce.Do(func() {
 		profiles := ""
+		server.log(logEvent{Level: "info", Event: "competitive_ai_difficulty", RoomID: fmt.Sprint(runtime.roomID), Result: fmt.Sprintf("game_%d_level_%s_reaction_%dms", runtime.gameID, runtime.difficulty, runtime.decisionTick.Milliseconds())})
 		if snapshot := runtime.runtime.EngineSnapshot(); snapshot != nil {
 			for _, actor := range snapshot.Actors() {
 				profiles += fmt.Sprintf("_player_%d_role_%d_team_%d_source_%d_bubbles_%d_%d_power_%d_%d_speed_%d_%d",
@@ -654,6 +693,11 @@ func (runtime *liveCompetitiveAIRuntime) markNativePeerReady(humanPlayerID, virt
 		runtime.nativePeers[key] = true
 	}
 	runtime.peerMu.Unlock()
+	if !changed {
+		runtime.mu.Lock()
+		runtime.noteRouteRefreshLocked(time.Now())
+		runtime.mu.Unlock()
+	}
 	if changed {
 		select {
 		case runtime.nativePeerChanged <- struct{}{}:
@@ -943,6 +987,10 @@ func (runtime *liveCompetitiveAIRuntime) acceptNativeEliminationLocked(playerID,
 	// syrup timeout just before the arbitrator's death mirror arrives; that does
 	// not make the queued native intents valid again.
 	delete(runtime.movement, playerID)
+	if goal := runtime.objectives[playerID]; goal != nil {
+		goal.carry = 0
+		goal.lastRequest = 0
+	}
 	_ = runtime.runtime.SuspendVirtualActor(playerID, false)
 	runtime.hitRequestMu.Lock()
 	for key := range runtime.hitRequests {
@@ -1074,6 +1122,7 @@ func (runtime *liveCompetitiveAIRuntime) advanceToLocked(server *Server, target 
 		// example FUN_005acaab on a hit), not from producing an ordinary action.
 		runtime.projectEvents(server, before, after, stepResult.Events)
 		runtime.projectMovement(server, before, after, stepResult.Actions)
+		runtime.projectObjectives(server, after)
 		if runtime.stopped() {
 			return nil
 		}
@@ -1100,11 +1149,39 @@ func (runtime *liveCompetitiveAIRuntime) observeAuthorityClockLocked(sceneMS uin
 	runtime.authorityClockAt = now
 }
 
+// A peer route is first installed before the client loads its map. Advancing
+// the simulation then queues bombs during Ready/Go. A subsequent refresh
+// lets an idle player start too, without waiting for a keyboard action.
+func (runtime *liveCompetitiveAIRuntime) noteRouteRefreshLocked(now time.Time) {
+	if !runtime.authorityClockReady && runtime.routeRefreshedAt.IsZero() &&
+		!runtime.nativeGameStartedAt.IsZero() && now.Sub(runtime.nativeGameStartedAt) >= competitiveAINativeStartDelay {
+		runtime.routeRefreshedAt = now
+	}
+}
+
+// GAME_BEGIN precedes the playable scene. Compensate its loading time once
+// at the wall deadline, without letting stale clocks keep a match open.
+func (runtime *liveCompetitiveAIRuntime) remainingSceneTime(endMS uint32, now time.Time) time.Duration {
+	if runtime == nil {
+		return 0
+	}
+	runtime.mu.Lock()
+	defer runtime.mu.Unlock()
+	if !runtime.authorityClockReady && runtime.routeRefreshedAt.IsZero() {
+		return 0
+	}
+	elapsed := runtime.targetElapsedMSLocked(now)
+	if elapsed >= endMS {
+		return 0
+	}
+	return min(time.Duration(endMS-elapsed)*time.Millisecond, competitiveAIPeerWait)
+}
+
 func (runtime *liveCompetitiveAIRuntime) targetElapsedMSLocked(now time.Time) uint32 {
 	tickMS := uint32(runtime.worldTick / time.Millisecond)
 	wallTarget := competitiveAITargetElapsedMS(runtime.nativeGameStartedAt, now, tickMS)
 	if !runtime.authorityClockReady {
-		return wallTarget
+		return competitiveAITargetElapsedMS(runtime.routeRefreshedAt, now, tickMS)
 	}
 	authorityTarget := runtime.authorityClockMS
 	if !runtime.authorityClockAt.IsZero() && now.After(runtime.authorityClockAt) {
@@ -1668,6 +1745,8 @@ func competitiveAIArbitratorRequest(schema uint16) bool {
 	case game.RequestKillPlayer,
 		game.RequestSavePlayer,
 		game.RequestGetItem,
+		game.RequestGetBun,
+		game.RequestPutBun,
 		game.RequestMoveMapElement,
 		game.RequestMoveBomb:
 		return true
@@ -1679,6 +1758,9 @@ func competitiveAIArbitratorRequest(schema uint16) bool {
 func competitiveAIArbitratorNotification(schema uint16) bool {
 	switch schema {
 	case game.NotifyBombExplode,
+		game.NotifyPlayerRelive,
+		game.NotifyPlayerGetBun,
+		game.NotifyPlayerPutBun,
 		game.NotifyPlayerExploded,
 		game.NotifyPlayerKilled,
 		game.NotifyPlayerSaved,
@@ -1709,7 +1791,7 @@ func (runtime *liveCompetitiveAIRuntime) sendPeerGameplayEvent(server *Server, p
 	if err != nil {
 		return err
 	}
-	if competitiveAIArbitratorRequest(schema) {
+	if competitiveAIArbitratorRequest(schema) || fragmentDropRequest(schema, body) {
 		return runtime.sendPeerPayloadToArbitrator(server, playerID, payload)
 	}
 	return runtime.sendPeerPayload(server, playerID, payload)
@@ -1741,6 +1823,9 @@ func (runtime *liveCompetitiveAIRuntime) projectEvents(server *Server, before, a
 				runtime.projectBombPlaced(server, after, event)
 			}
 		case battleengine.EventPickupCollectRequested:
+			if battleengine.IsSculptureFragment(event.SceneID) {
+				continue
+			}
 			if _, virtual := runtime.virtualIDs[event.PlayerID]; virtual {
 				runtime.projectPickup(server, event)
 			}
@@ -1997,6 +2082,9 @@ func (runtime *liveCompetitiveAIRuntime) takeRejectedPickupRequest(sceneID, wire
 		}
 		request.state = competitiveAIPickupRejectedUntilExit
 		runtime.pickupRequests[key] = request
+		if goal := runtime.objectives[key.playerID]; goal != nil && goal.rule == mapdata.CompetitiveRuleSculpture {
+			runtime.runtime.ForgetVisiblePickup(key.sceneID, battleengine.Cell{Row: key.row, Col: key.col})
+		}
 		return key, true
 	}
 	return liveCompetitiveAIPickupRequestKey{}, false
@@ -2735,7 +2823,7 @@ func (server *Server) recordCompetitiveAIHumanPackagesOnRoomActor(runtime *liveC
 					destroyedItems = append(destroyedItems, battleengine.Pickup{SceneID: item.ItemID, Cell: battleengine.Cell{Row: int16(item.Row), Col: int16(item.Column)}, State: battleengine.PickupAvailable})
 				}
 				beforeExplosion := runtime.runtime.EngineSnapshot()
-				nativeEvents, acceptErr := runtime.runtime.AcceptNativeBombExplosionAt(explosion.ClientTime,verifiedBombs, mapHits, destroyedItems)
+				nativeEvents, acceptErr := runtime.runtime.AcceptNativeBombExplosionAt(explosion.ClientTime, verifiedBombs, mapHits, destroyedItems)
 				if acceptErr == nil {
 					nativeEvents = append(nativeEvents, runtime.reconcileVirtualExplosionHits(verifiedBombs, explosion.ClientTime)...)
 				}
@@ -2793,6 +2881,16 @@ func (server *Server) recordCompetitiveAIHumanPackagesOnRoomActor(runtime *liveC
 				runtime.clearPickupRequestsForObjects(items)
 				runtime.nativeItemExplodes[key] = struct{}{}
 				server.log(logEvent{Level: "debug", Event: "competitive_ai_native_item_explosion_accepted", RoomID: fmt.Sprint(runtime.roomID), Result: fmt.Sprintf("game_%d_player_%d_time_%d_items_%d", runtime.gameID, packet.PlayerID, destroyed.Time, len(items))})
+			case game.NotifyPlayerGetBun, game.NotifyPlayerPutBun:
+				action, err := game.ParseBunActionEvent(game.GameEvent{Schema: schema, Body: message.Data})
+				if err == nil && packet.PlayerID == arbitratorID {
+					runtime.confirmObjectiveLocked(server, schema == game.NotifyPlayerGetBun, action)
+				}
+			case game.NotifyPlayerRelive:
+				relive, err := game.ParsePlayerReliveEvent(game.GameEvent{Schema: schema, Body: message.Data})
+				if err == nil && packet.PlayerID == arbitratorID {
+					runtime.applyRespawnLocked(server, relive)
+				}
 			case game.NotifyPlayerDieEvent:
 				death, err := game.ParsePlayerDeathEvent(game.GameEvent{Schema: schema, Body: message.Data})
 				if err != nil {
@@ -2839,7 +2937,13 @@ func (server *Server) recordCompetitiveAIHumanPackagesOnRoomActor(runtime *liveC
 			case game.RequestUseItem:
 				continue
 			case game.NotifyPlayerUseItem:
-				// 0x0FB0 is authored by the centre server after reliable
+				if packet.PlayerID == arbitratorID && len(runtime.objectives) > 0 {
+					use, err := game.ParseWorldUseItemEvent(game.GameEvent{Schema: schema, Body: message.Data})
+					if err == nil && use.ItemID == game.SculptureDropItemID {
+						runtime.confirmFragmentDropLocked(server, use)
+					}
+				}
+				// Other 0x0FB0 items are authored by the centre server after reliable
 				// 0x0FAF validation. The reliable dispatcher commits that exact
 				// notification after broadcasting it; a peer-authored Type-2 copy
 				// is neither an authority source nor a second state transition.

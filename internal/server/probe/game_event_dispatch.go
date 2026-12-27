@@ -571,6 +571,12 @@ func (server *Server) handleGameEventMessage(config ListenerConfig, session *con
 					if relayErr == nil {
 						response, event, relayErr = game.BuildLocalGameEventRelay(data)
 					}
+					if relayErr == nil && newEvent && server.competitiveAIRuntimeForGame(session.CurrentGameID) != nil {
+						gameID, pickup := session.CurrentGameID, event.Schema == game.NotifyPlayerGetBun
+						authoritativeStateAfterResponse = appendPostResponse(authoritativeStateAfterResponse, func() {
+							server.confirmAIObjective(gameID, pickup, action)
+						})
+					}
 					// 0x0FB7/0x0FB9 are already delivered in QQTPPP's native Type-2
 					// peer UDP batch. The reliable copy closes server state and
 					// settlement only; broadcasting it repeats one action on peers.
@@ -1213,6 +1219,12 @@ func (server *Server) handleGameEventMessage(config ListenerConfig, session *con
 								battle, relayErr = server.competitiveBattle(session.CurrentGameID)
 								if relayErr == nil {
 									relayErr = battle.RecordRespawn(relive.PlayerID)
+									if relayErr == nil && server.competitiveAIRuntimeForGame(session.CurrentGameID) != nil {
+										gameID := session.CurrentGameID
+										authoritativeStateAfterResponse = appendPostResponse(authoritativeStateAfterResponse, func() {
+											server.recordAIRespawn(gameID, relive)
+										})
+									}
 								}
 							default:
 								relayErr = fmt.Errorf("player-relive is unsupported for room category %d", category)

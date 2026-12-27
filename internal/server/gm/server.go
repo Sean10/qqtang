@@ -36,6 +36,7 @@ var webFiles embed.FS
 type SeedProfile func(uin uint32) game.PlayerProfile
 
 type Server struct {
+	aiSettings       *application.AISettings
 	store            *persistence.PlayerStore
 	players          *application.PlayerService
 	items            []itemcatalog.Entry
@@ -273,6 +274,7 @@ func New(store *persistence.PlayerStore, items []itemcatalog.Entry, equipmentCat
 func (server *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/gm/api/health", server.handleHealth)
+	mux.HandleFunc("/gm/api/ai", server.handleAI)
 	mux.HandleFunc("/gm/api/progression", server.handleProgression)
 	mux.HandleFunc("/gm/api/accounts", server.handleAccounts)
 	mux.HandleFunc("/gm/api/accounts/", server.handleAccount)

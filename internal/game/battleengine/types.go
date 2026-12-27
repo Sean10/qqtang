@@ -1,7 +1,5 @@
-// Package battleengine implements a deterministic, restricted simulation of
-// QQTang's native rule-1 grid combat. It intentionally excludes Boss AI and
-// every objective-specific competitive rule (kick-bomb, bun, treasure,
-// sculpture, machine, box and tank).
+// Package battleengine implements deterministic grid combat. The match layer
+// owns team objectives and the native referee confirms live respawns.
 package battleengine
 
 import (
@@ -345,6 +343,8 @@ type Rules struct {
 	// notification. Offline replay and RL leave this false and simulate the
 	// complete battle.
 	NativeOutcomeAuthority bool
+	// Team modes keep playing while a side waits for its next respawn.
+	TimedRespawn bool
 	// RecordItemEffects captures event-local before/after evidence only for
 	// diagnostic matches. It does not alter physics, visibility or rewards.
 	RecordItemEffects bool
@@ -506,10 +506,11 @@ func (memory PublicBehaviorMemory) MatchRate(kind PublicBehaviorKind) float32 {
 
 type Actor struct {
 	Participant
-	Position  Position
-	State     ActorState
-	Facing    Direction
-	TrappedBy uint16
+	CarryingObjective bool
+	Position          Position
+	State             ActorState
+	Facing            Direction
+	TrappedBy         uint16
 	// TrappedByBombID preserves the exact authoritative bubble that produced
 	// the flame hit. Zero denotes a non-bomb/native-reconciled trap. Keeping
 	// this beside TrappedBy lets offline training carry causal credit through

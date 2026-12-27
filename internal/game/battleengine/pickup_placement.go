@@ -21,6 +21,44 @@ func (rng *nativeMapRNG) next() uint32 {
 	return (((first>>16)%0x800)<<10^((second>>16)%0x400))<<10 ^ ((third >> 16) % 0x400)
 }
 
+// Rule 6 uses two independent permutations with the same seed. Only the
+// stone idols contain sculpture fragments. Mixing the pools makes the bots
+// seek objects the referee cannot see, even after a wall is gone.
+func placeSculpturePickups(entry mapdata.CompetitiveMap, seed uint32, items []mapdata.CompetitiveWallItem) ([]Pickup, error) {
+	const sculptureIdol = 12004
+	field := entry.Battlefield
+	var walls, idols []Cell
+	for _, cell := range entry.HiddenItemCells {
+		index := int(cell.Row)*int(field.Width) + int(cell.Col)
+		if int(cell.Row) >= int(field.Height) || int(cell.Col) >= int(field.Width) || index >= len(field.Cells) {
+			return nil, fmt.Errorf("sculpture candidate outside map %d: %v", entry.ID, cell)
+		}
+		pos := Cell{Row: int16(cell.Row), Col: int16(cell.Col)}
+		if field.Cells[index].MapElementID == sculptureIdol {
+			idols = append(idols, pos)
+		} else {
+			walls = append(walls, pos)
+		}
+	}
+	var ordinary, fragments []mapdata.CompetitiveWallItem
+	for _, item := range items {
+		if IsSculptureFragment(item.SceneID) {
+			fragments = append(fragments, item)
+		} else {
+			ordinary = append(ordinary, item)
+		}
+	}
+	regular, err := PlaceHiddenPickups(seed, walls, ordinary)
+	if err != nil {
+		return nil, err
+	}
+	special, err := PlaceHiddenPickups(seed, idols, fragments)
+	if err != nil {
+		return nil, err
+	}
+	return append(regular, special...), nil
+}
+
 // PlaceHiddenPickups reproduces Client+0x1C1BB8 and the ordinary branch of
 // Client+0x1C2CE7. The client copies the map-owned candidate list, performs N
 // pairs of full-range swaps using ItemSeed, then expands GAME_BEGIN.NewItems

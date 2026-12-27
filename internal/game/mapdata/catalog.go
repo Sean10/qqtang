@@ -328,6 +328,21 @@ type CompetitiveWallItem struct {
 	Quantity int16
 }
 
+// SupportsTeamAI identifies two-side objective games with native respawns.
+func (entry CompetitiveMap) SupportsTeamAI() bool {
+	switch entry.Rule {
+	case CompetitiveRuleBun, CompetitiveRuleSculpture:
+		if len(entry.ObjectiveCells) != 2 {
+			return false
+		}
+	case CompetitiveRuleWrestle:
+	default:
+		return false
+	}
+	spec, ok := LookupCompetitiveRuleByNativeID(entry.NativeRule)
+	return ok && spec.Kind == entry.Rule && spec.PlayerLifecycle == CompetitiveLifecycleTimedRespawn
+}
+
 func (entry CompetitiveMap) UsesOrdinaryElimination() bool {
 	return entry.Rule == CompetitiveRuleOrdinary
 }

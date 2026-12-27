@@ -22,6 +22,18 @@
         <input id="account-search" type="search" placeholder="搜索 QQ号或昵称">
       </label>
       <div id="account-list" class="account-list" aria-live="polite"></div>
+      <section id="ai-settings" class="ai-settings hidden" aria-label="全服 AI 难度">
+        <div class="ai-heading">
+          <label for="ai-level">AI 难度</label>
+          <small id="ai-current" aria-live="polite"></small>
+        </div>
+        <div class="ai-controls">
+          <select id="ai-level" aria-describedby="ai-hint"></select>
+          <button type="button" class="primary compact" id="ai-save" disabled>保存</button>
+        </div>
+        <p id="ai-hint"></p>
+        <small>全服通用，从下一局生效</small>
+      </section>
       <div id="health" class="health pending"><span></span>正在连接服务</div>
     </aside>
 

@@ -22,7 +22,7 @@ const (
 // those maps even when the room uses standard team rules. Maps with both
 // pools retain the native two-team consumer unless the room is free-rule.
 func NativeSpawnModeForMap(entry mapdata.CompetitiveMap, usesFreeRule bool) NativeSpawnMode {
-	if usesFreeRule || len(entry.SpawnGroupB) == 0 {
+	if (usesFreeRule && !entry.SupportsTeamAI()) || len(entry.SpawnGroupB) == 0 {
 		return NativeSpawnFree
 	}
 	return NativeSpawnTeams

@@ -87,6 +87,7 @@ type Server struct {
 	competitiveBattles          map[uint32]*match.CompetitiveBattle
 	competitiveAIMu             sync.Mutex
 	competitiveAIPolicy         battleengine.Policy
+	aiSettings                  *application.AISettings
 	competitiveAICloser         io.Closer
 	competitiveAIRuntime        map[uint32]*liveCompetitiveAIRuntime
 	liveMu                      sync.RWMutex
@@ -139,6 +140,8 @@ type connectionSession struct {
 	liveKinIndex        atomic.Uint32
 	liveRoleID          atomic.Uint32
 	liveScoreMultiplier atomic.Uint32
+	liveAICard          atomic.Bool
+	teamPreview         teamReadyPreview
 	// pendingProfile is a lock-free handoff from an auxiliary connection (for
 	// example the native shop socket) to the primary game connection.  A
 	// dispatcher must never hold one connection's session.mu while waiting for
@@ -216,6 +219,7 @@ func (session *connectionSession) replaceProfile(profile game.PlayerProfile) {
 	session.liveKinIndex.Store(session.Profile.KinIndex)
 	session.liveRoleID.Store(uint32(session.Profile.GameInfo.RoleID))
 	session.liveScoreMultiplier.Store(application.ActiveScoreCard(profile.Inventory).Multiplier)
+	session.liveAICard.Store(profileOwnsActiveUncollectedItem(profile, game.CompetitiveAICardItemID))
 }
 
 func (session *connectionSession) applyPendingProfile() {
@@ -413,6 +417,7 @@ func New(config Config) (*Server, error) {
 		competitiveAICloser       io.Closer
 		competitiveAIBackend      string
 		competitiveAIModelVariant string
+		aiSettings                *application.AISettings
 	)
 	defer func() {
 		if competitiveAICloser != nil {
@@ -420,6 +425,11 @@ func New(config Config) (*Server, error) {
 		}
 	}()
 	if config.CompetitiveAI.Enabled {
+		settings, err := application.OpenAISettings(config.DatabasePath, config.CompetitiveAI.Difficulty)
+		if err != nil {
+			return nil, err
+		}
+		aiSettings = settings
 		loaded, err := battleai.LoadDeploymentPolicy(battleai.DeploymentPolicyConfig{
 			Backend:           config.CompetitiveAI.Backend,
 			ModelPath:         config.CompetitiveAI.ModelPath,
@@ -498,6 +508,7 @@ func New(config Config) (*Server, error) {
 		battles:               make(map[uint32]*match.AdventureBattle),
 		competitiveBattles:    make(map[uint32]*match.CompetitiveBattle),
 		competitiveAIPolicy:   competitiveAIPolicy,
+		aiSettings:            aiSettings,
 		competitiveAIRuntime:  make(map[uint32]*liveCompetitiveAIRuntime),
 		world:                 application.NewWorld(),
 		liveSessions:          make(map[net.Conn]*connectionSession),
@@ -511,6 +522,7 @@ func New(config Config) (*Server, error) {
 	}
 	if config.GMHTTPAddress != "" {
 		gm, gmErr := gmserver.New(playerStore, itemEntries, equipmentCatalog, config.ClientRoot, config.playerProfileForUIN,
+			gmserver.WithAISettings(aiSettings),
 			gmserver.WithCredentials(config.GMCredentials), gmserver.WithItemImageAliases(config.ItemImageAliasesPath),
 			gmserver.WithAccountOnlineCheck(server.accountOnlineForGM), gmserver.WithPlayerService(playerService))
 		if gmErr != nil {

@@ -35,7 +35,7 @@ function element() {
     get valueAsNumber() { return Number(this.value); },
     get validity() { return { valid: this.valueAsNumber >= this.min && this.valueAsNumber <= this.max }; },
     addEventListener(type, handler) { listeners.set(type, handler); },
-    dispatch(type) { listeners.get(type)(); },
+    dispatch(type) { return listeners.get(type)(); },
     reportValidity() { return true; },
   };
 }
@@ -91,7 +91,12 @@ function fixture() {
       const method = options.method || "GET", body = options.body ? JSON.parse(options.body) : undefined;
       requests.push({ method, url, body });
       let data;
-      if (url === "/gm/api/accounts" && method === "POST") {
+      if (url === "/gm/api/ai") {
+        data = { enabled: true, level: body?.level || "casual", presets: [
+          { id: "casual", label: "休闲", decision_ms: 500, bomb_gap_ms: 2200 },
+          { id: "expert", label: "高手", decision_ms: 100, bomb_gap_ms: 0 },
+        ] };
+      } else if (url === "/gm/api/accounts" && method === "POST") {
         stored[body.uin] = account(body.uin, body.nickname, 1);
         data = stored[body.uin];
       } else if (url === "/gm/api/accounts") data = { accounts: summaries() };
@@ -129,8 +134,24 @@ function fixture() {
   app.state.modeEditor = context.createModeEditor(node("profile-modes"), [0, 500, 2000, 10000, 50000, 100000, 200000]);
   app.state.accounts = summaries();
   const edit = (id, value) => { node(id).value = value; app.setProfileDirty(true); };
-  return { app, node, stored, requests, holdNext, edit };
+  return { app, node, stored, requests, holdNext, edit, loadAI: context.loadAI };
 }
+
+test("AI difficulty is global and saves without changing a profile draft", async () => {
+  const { app, node, requests, edit, loadAI } = fixture();
+  await app.selectAccount(1001);
+  edit("profile-nickname", "unsaved");
+  await loadAI();
+  assert.equal(node("ai-level").value, "casual");
+  assert.match(node("ai-hint").textContent, /0\.5/);
+  node("ai-level").value = "expert";
+  node("ai-level").dispatch("change");
+  await node("ai-save").dispatch("click");
+  assert.equal(node("profile-nickname").value, "unsaved");
+  assert.equal(node("ai-save").disabled, true);
+  assert.deepEqual(requests.filter(({ method }) => method === "PUT"),
+    [{ method: "PUT", url: "/gm/api/ai", body: { level: "expert" } }]);
+});
 
 test("mode ranks, progress, and honor stay with their selected account", async () => {
   const { app, node, stored, requests, edit } = fixture();

@@ -530,10 +530,18 @@ func (server *Server) prepareCompetitiveRoomMatchStart(session *connectionSessio
 		if projectionErr != nil {
 			return prepared, fmt.Errorf("competitive map %d virtual room projection: %w", selectedMap.ID, projectionErr)
 		}
-		assignCompetitiveAIBubbleCosmetics(roomProjections, server.competitiveAIBubbleCostumes, server.forgeCatalog, gameData.ItemSeed, server.config.CompetitiveAI)
-		prepared.competitiveAI, err = newLiveCompetitiveAIRuntime(
+		cosmeticSeed := gameData.ItemSeed
+		if competitiveTeamMap(selectedMap) {
+			cosmeticSeed = selectedMap.ID + uint32(roomSnapshot.RoomID)
+		}
+		assignCompetitiveAIBubbleCosmetics(roomProjections, server.competitiveAIBubbleCostumes, server.forgeCatalog, cosmeticSeed, server.config.CompetitiveAI)
+		aiConfig := server.config.CompetitiveAI
+		if server.aiSettings != nil {
+			aiConfig.Difficulty = server.aiSettings.Current().ID
+		}
+		prepared.competitiveAI, err = aiConfig.newLiveCompetitiveAIRuntime(
 			session.RoomID, selectedMap, gameData, projectedParticipants,
-			roomSnapshot.Properties.UsesFreeRule(), server.competitiveAIPolicy, server.config.CompetitiveAI.TickMS,
+			roomSnapshot.Properties.UsesFreeRule(), server.competitiveAIPolicy,
 		)
 		if err != nil {
 			return prepared, fmt.Errorf("competitive map %d virtual runtime: %w", selectedMap.ID, err)

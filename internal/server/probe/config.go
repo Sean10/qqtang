@@ -68,6 +68,7 @@ type CompetitiveAIConfig struct {
 	InterOpThreads    int    `json:"inter_op_threads,omitempty"`
 	TickMS            uint32 `json:"tick_ms,omitempty"`
 	SearchEnabled     bool   `json:"search_enabled,omitempty"`
+	Difficulty        string `json:"difficulty,omitempty"`
 	// Empty or omitted lists disable that part of the AI appearance.
 	// Do not use omitempty: config round trips must preserve the empty array.
 	BubbleCostumeItemIDs      []uint16 `json:"bubble_costume_item_ids"`

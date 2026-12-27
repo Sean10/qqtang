@@ -26,14 +26,26 @@ python3.11 -m venv "$ROOT/.venv"
 | `engine/template/Template-1.0.31.app/Contents/Frameworks` | 配套动态库，包含 GStreamer |
 | `QQTang-Local/runtime/onnxruntime/darwin-arm64/libonnxruntime.1.29.0.dylib` | 对应架构的 ONNX Runtime，可将该目录链接到本机运行库的 lib 目录 |
 
-编译服务端和时间兼容库。旧客户端按有符号 32 位毫秒处理运行时间，长期不关机时可能黑屏。启动器只在时间计数进入负值区间时给本次客户端进程加载兼容库。不要把动态库变量写入全局 shell 配置。
+编译原生服务端、Windows 登录助手和时间兼容库。先备份发行目录的登录助手，更新时将它和 `desktop.py` 一起替换。助手在等候点击时降低轮询频率，启动器在认证完成后才限制空闲进程。旧客户端按有符号 32 位毫秒处理运行时间，长期不关机时可能黑屏。启动器只在时间计数进入负值区间时给本次客户端进程加载兼容库。不要把动态库变量写入全局 shell 配置。
 
 ```sh
 CGO_ENABLED=1 go build -buildvcs=false -mod=readonly -trimpath -tags onnxruntime \
   -o "$ROOT/engine/mac-server/qqt-server" ./cmd/qqt-server
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -buildvcs=false -mod=readonly -trimpath \
+  -o "$ROOT/QQTang-Local/runtime/bin/qqt-login-immediate.exe" ./cmd/qqt-login-immediate
 clang -arch x86_64 -dynamiclib deploy/macos/wine_clock_uniform.c \
   -o "$ROOT/engine/clock-test/wine_clock.dylib"
 python3.11 -B scripts/prepare_local.py --release-root "$ROOT/QQTang-Local" --target macos
+```
+
+在 Wine 下，切换选区、房间和战斗场景时，旧版音频库会同步解码背景音乐。若已有自己的本地曲目，可在退出游戏后用 FFmpeg 一次性生成 PCM 缓存。脚本保留客户端查找的文件名，校验每首曲目解码后的样本，再通过 macOS 文件系统交换目录。启用后原件在 `music.local-alternate`，恢复后该目录存放缓存。不要把任一目录加入版本库或发布包。
+
+```sh
+CLIENT="$ROOT/QQTang-Local/runtime/client-patched"
+"$ROOT/.venv/bin/python3" "$ROOT/music_cache.py" --client-root "$CLIENT" prepare
+"$ROOT/.venv/bin/python3" "$ROOT/music_cache.py" --client-root "$CLIENT" enable
+# 若要换回原文件，先退出客户端，再执行以下命令
+# "$ROOT/.venv/bin/python3" "$ROOT/music_cache.py" --client-root "$CLIENT" restore
 ```
 
 新建独立的简体中文 Wine 环境。已有相应环境时先核对 Q 盘路径。下面的初始化在子 shell 内操作，不改变其他 Wine 环境。
@@ -78,6 +90,10 @@ python3 -B scripts/prepare_local.py --release-root "$RELEASE" --target linux
 
 `prepare_local.py` 从仓库模板生成独立配置，沿用紫钻和 99,999,999 糖币。新号从零竞技积分、零探险经验和零战绩开始，配备 AI 对战卡。AI 糖泡编号取自[本版的外观目录](ai-bubble-costumes.md)。修改已有配置前先自行备份，脚本拒绝覆盖内容不同的同名配置。它不会写入账号数据库。
 
+在 GM 左侧的「AI 难度」里选择入门、休闲、标准、高手或原策略。保存后全服下一局生效，配置写到数据库旁的 `.ai.json` 文件。默认休闲档每 0.5 秒作一次决策，两次放泡至少间隔 2.2 秒。入门档约 0.76 秒作一次决策，放泡至少间隔 3.5 秒。
+
+开启 AI 的服务器上，房主持有可用的 AI 对战卡时，在无道具场选择抢包山、英雄或比武的固定地图。真人都在同队时按地图人数和未锁定座位补成平衡两队。有真人对手时保留纯真人对局。准备阶段房主看到的是对方的预备席位，开局时补齐其他 AI。结算后如需继续，可重新选地图或换角色触发补位。拿包子或英雄碎片期间减速并禁止放泡。英雄可以暂放碎片，只有送达本队雕像才计分。
+
 打开[本机 GM](http://127.0.0.1:18100/gm/)的「人物资料」可以设置竞技、探险、声望以及包子、比武、英雄三项等级或累计分。保存后重新登录。GM 修改本机声望，外部支付仍不可用。
 
 商城卡需要在服务端和每个客户端的发行目录各登记一次。命令依赖此版本的 `build-assets/pytools` 和 Go 环境。在启动前执行，已在运行时请先退出客户端并停服。
@@ -98,9 +114,10 @@ Mac 的准备脚本为 20051 至 20057 补齐指向本机现有水晶图标的�
 python3 -B -m unittest discover -s scripts -p 'test_prepare_local.py'
 python3 -B -m unittest discover -s deploy/macos
 node --test internal/server/gm/web_app_test.cjs
-go test ./... -count=1
-go vet ./...
-go build ./cmd/...
+go test -count=1 -tags onnxruntime ./cmd/qqt-server ./cmd/qqt-commodity-config ./internal/...
+go vet -tags onnxruntime ./cmd/qqt-server ./cmd/qqt-commodity-config ./internal/...
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./cmd/qqt-login-immediate
+QQT_TEST_AI_OPENINGS=1 go test -count=1 -tags onnxruntime -run '^TestSeededAIOpenings$' -v ./internal/server/probe
 ```
 
 Mac 启动器测试需要 macOS 和 psutil，实时进程检查需要在对应安装目录内执行并已启动本机服务端。部分 Go 测试需要已有的本地地图、模型和商品配置。测试目录、运行时、客户端、日志、账号和密钥不应加入提交。

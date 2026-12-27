@@ -113,6 +113,7 @@ func (server *Server) handleKickOffPlayerMessage(config ListenerConfig, actor *c
 		server.broadcastRoomNotification(roomID, actorUIN, "qqt_room_kick_peer_leave", func(recipient []byte) ([]byte, error) {
 			return game.BuildLocalLeaveRoomNotification(recipient, roomID, leaveNotification)
 		})
+		server.syncTeamPreview(roomID)
 	}
 	server.log(logEvent{Level: "info", Event: "room_player_kicked", ConnectionID: connectionID, AccountID: fmt.Sprint(actor.UIN), RoomID: fmt.Sprint(roomID), Result: fmt.Sprintf("player_%d_uin_%d_reason_%d", departure.Member.PlayerID, targetUIN, departure.Reason)})
 	return protocolMessageResult{

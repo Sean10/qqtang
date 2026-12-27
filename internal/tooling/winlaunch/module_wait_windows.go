@@ -24,6 +24,8 @@ func WaitForProcessModule(pid uint32, moduleName string, timeout time.Duration) 
 		return fmt.Errorf("OpenProcess pid %d: %w", pid, err)
 	}
 	defer syscall.CloseHandle(process)
-	_, err = waitForModule(process, pid, moduleName, timeout)
+	// Only the idle login screen calls this wait. A full module enumeration
+	// every 10 ms keeps Wine busy even when nobody is at the keyboard.
+	_, err = waitForModuleInterval(process, pid, moduleName, timeout, 180*time.Millisecond)
 	return err
 }
