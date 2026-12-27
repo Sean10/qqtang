@@ -31,25 +31,25 @@ func (plan competitiveAIFillPlan) TeamIDs() []byte {
 	return result
 }
 
-// competitiveMapAllowsControlCardAdmission is the exact client/server Start
-// gate union: native ordinary gameplay maps plus every map with a registered
-// Boss candidate. The only non-ordinary members in the current final-client
-// catalog are football Boss maps 701/702. Admission does not itself activate a
-// Boss or authorize AI actors; preparation still decides those in that order.
+// Admission defers team validation until the final roster is known.
 func competitiveMapAllowsControlCardAdmission(selectedMap mapdata.CompetitiveMap) bool {
-	return (selectedMap.NativeRule == 1 && selectedMap.Rule == mapdata.CompetitiveRuleOrdinary) || len(selectedMap.BossCandidates) != 0
+	return (selectedMap.NativeRule == 1 && selectedMap.Rule == mapdata.CompetitiveRuleOrdinary) ||
+		len(selectedMap.BossCandidates) != 0 || competitiveTeamMap(selectedMap)
+}
+
+func competitiveTeamMap(m mapdata.CompetitiveMap) bool {
+	return m.RequiredItemField == 0 && m.SupportsTeamAI()
 }
 
 func competitiveMapSupportsAIFill(selectedMap mapdata.CompetitiveMap) bool {
-	if selectedMap.RequiredItemField != 0 || selectedMap.NativeRule != 1 || selectedMap.Rule != mapdata.CompetitiveRuleOrdinary || !selectedMap.UsesOrdinaryElimination() {
+	if selectedMap.RequiredItemField != 0 || (!selectedMap.UsesOrdinaryElimination() && !competitiveTeamMap(selectedMap)) {
 		return false
 	}
 	return battleengine.ValidateNativeRuntimeMap(selectedMap) == nil
 }
 
-// planCompetitiveAIFill adds only short-lived rule-1 actors. It deliberately
-// refuses Boss overlays, item fields and objective-specific maps before any
-// room or match state is changed. The caller resolves Boss activation first.
+// Only one-colour human rosters receive virtual players. Boss activation
+// takes precedence and an existing human opponent keeps the match human.
 func planCompetitiveAIFill(snapshot roomstate.Snapshot, selectedMap mapdata.CompetitiveMap, humans []match.CompetitiveParticipant, seed uint64) (competitiveAIFillPlan, error) {
 	if len(humans) == 0 {
 		return competitiveAIFillPlan{}, fmt.Errorf("competitive AI fill requires at least one human")
@@ -81,12 +81,17 @@ func planCompetitiveAIFill(snapshot roomstate.Snapshot, selectedMap mapdata.Comp
 	if capacity <= len(humans) {
 		return competitiveAIFillPlan{}, nil
 	}
+	if competitiveTeamMap(selectedMap) {
+		// The host sees the opposing seats before pressing Start. Keep their
+		// identities stable when the same roster is projected into the match.
+		seed = uint64(humanTeam)
+	}
 	random := competitiveAIPRNG{state: seed ^ uint64(snapshot.RoomID)<<32 ^ uint64(selectedMap.ID)}
 	if random.state == 0 {
 		random.state = 0x9E3779B97F4A7C15
 	}
 	var teams []byte
-	if snapshot.Properties.UsesFreeRule() {
+	if snapshot.Properties.UsesFreeRule() && !competitiveTeamMap(selectedMap) {
 		virtualCount := capacity - len(humans)
 		colors := shuffledCompetitiveAIColors(&random, humanTeam)
 		// AI teams in a free room may be grouped for variety, but no generated
@@ -137,6 +142,12 @@ func planCompetitiveAIFill(snapshot roomstate.Snapshot, selectedMap mapdata.Comp
 		}
 		colors := shuffledCompetitiveAIColors(&random, humanTeam)
 		teams = make([]byte, 0, teamSize*2-len(humans))
+		if competitiveTeamMap(selectedMap) {
+			colors[0] = 1
+			if humanTeam == 1 {
+				colors[0] = 2
+			}
+		}
 		for count := len(humans); count < teamSize; count++ {
 			teams = append(teams, humanTeam)
 		}

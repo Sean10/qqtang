@@ -3,6 +3,7 @@ package battleengine
 import "fmt"
 
 type ActorObservation struct {
+	CarryingObjective              bool
 	PlayerID                       uint16
 	RoleID                         uint16
 	TeamID                         byte
@@ -106,7 +107,8 @@ func (engine *Engine) Observations(playerIDs []uint16) ([]Observation, error) {
 	publicActors := make([]ActorObservation, len(engine.actors))
 	for actorIndex, actor := range engine.actors {
 		publicActors[actorIndex] = ActorObservation{
-			PlayerID: actor.PlayerID, RoleID: actor.RoleID, TeamID: actor.TeamID, Source: actor.Source,
+			CarryingObjective: actor.CarryingObjective,
+			PlayerID:          actor.PlayerID, RoleID: actor.RoleID, TeamID: actor.TeamID, Source: actor.Source,
 			Position: actor.Position, Cell: actor.Position.Cell(), State: actor.State, Facing: actor.Facing,
 			// Attribute pickups, including a random question pickup's resolved
 			// result, are carried by the public collection event. Every client can

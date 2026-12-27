@@ -434,6 +434,7 @@ func (engine *Engine) eliminateActorWithDrops(actorIndex int, killerID uint16, v
 	actor.nativeBasicPickupDelta = [3]int16{}
 	events := engine.installDeathDrops(actor.PlayerID, drops)
 	actor.State = ActorEliminated
+	actor.CarryingObjective = false
 	actor.TrappedBy = 0
 	actor.TrappedByBombID = 0
 	actor.TrapExpiresAt = 0

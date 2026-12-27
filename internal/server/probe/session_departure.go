@@ -209,6 +209,9 @@ func (server *Server) handleConnectionDeparture(session *connectionSession, conn
 			server.broadcastRoomNotification(roomID, actorUIN, "qqt_disconnect_leave_room_peer_notify", func(recipient []byte) ([]byte, error) {
 				return game.BuildLocalLeaveRoomNotification(recipient, roomID, notification)
 			})
+			if gameID == 0 {
+				server.syncTeamPreview(roomID)
+			}
 			departureProjected = true
 		}
 	}

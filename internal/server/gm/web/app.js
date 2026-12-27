@@ -113,6 +113,41 @@ async function loadHealth() {
   }
 }
 
+async function loadAI() {
+  const data = await api("/gm/api/ai");
+  if (!data.enabled) return;
+  const level = $("ai-level"), save = $("ai-save");
+  const options = new Map(data.presets.map((entry) => [entry.id, entry]));
+  for (const entry of data.presets) level.add(new Option(entry.label, entry.id));
+  let saved = data.level;
+  level.value = saved;
+  function display() {
+    const option = options.get(level.value);
+    $("ai-current").textContent = "已选 · " + options.get(saved).label;
+    $("ai-hint").textContent = option.id === "classic" ? "沿用原有模型决策和放泡频率" :
+      "反应约 " + option.decision_ms / 1000 + " 秒 · " +
+      (option.bomb_gap_ms ? "放泡间隔 ≥ " + option.bomb_gap_ms / 1000 + " 秒" : "可连续放泡");
+    save.disabled = level.value === saved;
+  }
+  level.addEventListener("change", display);
+  save.addEventListener("click", async () => {
+    if (level.disabled || saved === level.value) return;
+    level.disabled = save.disabled = true;
+    try {
+      const result = await api("/gm/api/ai", { method: "PUT", body: JSON.stringify({ level: level.value }) });
+      saved = result.level;
+      toast("AI 难度已保存，从下一局生效");
+    } catch (error) {
+      reportError(error);
+    } finally {
+      level.disabled = false;
+      display();
+    }
+  });
+  display();
+  $("ai-settings").classList.remove("hidden");
+}
+
 async function loadProgression() {
   state.progression = await api("/gm/api/progression");
   state.modeEditor = createModeEditor($("profile-modes"), state.progression.mode_levels);
@@ -896,6 +931,7 @@ function reportError(error) { console.error(error); toast(error.message || Strin
 
 async function start() {
   bindEvents();
+  loadAI().catch(reportError);
   let savedTab = "";
   try { savedTab = localStorage.getItem("gm-tab") || ""; } catch (error) { /* storage unavailable */ }
   if (document.querySelector(`[data-tab="${savedTab}"]`)) switchTab(savedTab);

@@ -50,7 +50,7 @@ type competitiveSculptureBombKey struct {
 // intervening native drop/re-pick path, but never creates a second slot.
 type competitiveSculptureState struct {
 	progressByTeam map[byte]byte
-	carriedBy      map[uint16]byte
+	carriedBy      map[uint16]competitiveSculptureEventKey
 	seen           map[competitiveSculptureEventKey]struct{}
 	teamByCell     map[CompetitiveSculptureCell]byte
 	seenBombs      map[competitiveSculptureBombKey]struct{}
@@ -59,7 +59,7 @@ type competitiveSculptureState struct {
 func newCompetitiveSculptureState(participants []CompetitiveParticipant, cells []CompetitiveSculptureCell) *competitiveSculptureState {
 	state := &competitiveSculptureState{
 		progressByTeam: make(map[byte]byte),
-		carriedBy:      make(map[uint16]byte),
+		carriedBy:      make(map[uint16]competitiveSculptureEventKey),
 		seen:           make(map[competitiveSculptureEventKey]struct{}),
 		teamByCell:     make(map[CompetitiveSculptureCell]byte),
 		seenBombs:      make(map[competitiveSculptureBombKey]struct{}),
@@ -95,6 +95,22 @@ func (battle *CompetitiveBattle) dropCarriedSculptureLocked(playerID uint16) {
 	if battle.sculptures != nil {
 		delete(battle.sculptures.carriedBy, playerID)
 	}
+}
+
+// RecordSculptureDrop consumes a confirmed temporary drop, never a point.
+// An old copy must not release a fragment that has since been picked up.
+func (battle *CompetitiveBattle) RecordSculptureDrop(playerID uint16, clientTime uint32) bool {
+	battle.mu.Lock()
+	defer battle.mu.Unlock()
+	if battle.sculptures == nil || battle.concluded || battle.departed[playerID] {
+		return false
+	}
+	pickup, ok := battle.sculptures.carriedBy[playerID]
+	if !ok || clientTime <= pickup.clientTime {
+		return false
+	}
+	battle.dropCarriedSculptureLocked(playerID)
+	return true
 }
 
 func validSculptureMaterial(materialType byte) bool {
@@ -141,10 +157,9 @@ func (battle *CompetitiveBattle) RecordSculptureAction(pickup bool, playerID uin
 		}
 		// The native arbitrator only emits NOTIFY_GET after checking the
 		// player's single carry slot is empty. If our mirror still contains an
-		// older value, this notification proves a native drop/re-pick boundary
-		// occurred that has no separate server message. Replace the one slot;
-		// do not reject the event and desynchronise the other clients.
-		battle.sculptures.carriedBy[playerID] = materialType
+		// older value, this notification can follow a missed fast item-66
+		// message. Replace the single slot to stay in sync with the referee.
+		battle.sculptures.carriedBy[playerID] = key
 		battle.sculptures.seen[key] = struct{}{}
 		return battle.resolution(false), true, nil
 	}

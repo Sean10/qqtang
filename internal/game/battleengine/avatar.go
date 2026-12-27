@@ -25,6 +25,11 @@ func (engine *Engine) actorCapabilities(actor *Actor, direction Direction) Actor
 	}
 	capabilities.EffectiveSpeedRate = actor.SpeedRate
 	capabilities.EffectiveBombCapacity = actor.BombCapacity
+	if actor.CarryingObjective {
+		capabilities.EffectiveSpeedRate = 1
+		capabilities.EffectiveBombCapacity = 0
+		return capabilities
+	}
 	definition, ok := sceneelement.NativeTransformation(sceneelement.ID(actor.TransformationSceneID))
 	if !ok || definition.AvatarRoleID != actor.AvatarRoleID {
 		return capabilities
@@ -86,6 +91,9 @@ func (engine *Engine) transformInput(actor *Actor, direction Direction) Directio
 func (engine *Engine) effectiveSpeedRate(actor *Actor, direction Direction) byte {
 	if actor == nil {
 		return 0
+	}
+	if actor.CarryingObjective {
+		return 1
 	}
 	switch actor.MovementStatus {
 	case MovementStatusSlow:

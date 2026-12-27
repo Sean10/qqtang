@@ -418,6 +418,18 @@ func normalizeCompetitiveObjectiveFastPackages(packages []game.GameplayDataPacka
 					return nil, nil, err
 				}
 			}
+			if message.DataID == game.NotifyPlayerUseItem && battle.UsesSculptureObjective() {
+				use, err := game.ParseWorldUseItemEvent(game.GameEvent{Schema: game.NotifyPlayerUseItem, Body: message.Data})
+				if err != nil {
+					return nil, nil, err
+				}
+				if use.ItemID == game.SculptureDropItemID {
+					if packet.PlayerID != battle.ArbitratorPlayerID() || use.PosX/40 >= 15 || use.PosY/40 >= 13 {
+						return nil, nil, fmt.Errorf("invalid sculpture drop notification")
+					}
+					keep = battle.RecordSculptureDrop(use.PlayerID, use.ClientTime)
+				}
+			}
 			if message.DataID == game.NotifyPlayerGetBun || message.DataID == game.NotifyPlayerPutBun {
 				if packet.PlayerID != battle.ArbitratorPlayerID() {
 					return nil, nil, fmt.Errorf("objective fast-notify source %d is not arbitrator %d", packet.PlayerID, battle.ArbitratorPlayerID())

@@ -2,6 +2,7 @@ package probe
 
 import (
 	"fmt"
+	"slices"
 
 	"qqtang/internal/game/match"
 	roomstate "qqtang/internal/game/room"
@@ -79,13 +80,19 @@ func (projection competitiveAIRoomProjection) enterNotification(roomID uint16) (
 }
 
 func (server *Server) broadcastCompetitiveAIEnterProjections(roomID uint16, projections []competitiveAIRoomProjection) {
+	ready := make(map[*connectionSession][]competitiveAIRoomProjection)
+	for _, s := range server.liveRoomRoutingSessions(roomID) {
+		ready[s] = s.teamPreview.take()
+	}
 	for _, projection := range projections {
 		notification, err := projection.enterNotification(roomID)
 		if err != nil {
 			server.log(logEvent{Level: "error", Event: "competitive_ai_room_enter_build_failed", RoomID: fmt.Sprint(roomID), ErrorContext: err.Error()})
 			continue
 		}
-		server.broadcastRoomNotification(roomID, 0, fmt.Sprintf("qqt_competitive_ai_player_%d_enter", projection.PlayerID), func(recipient []byte) ([]byte, error) {
+		server.broadcastRoomNotificationWhere(roomID, 0, fmt.Sprintf("qqt_competitive_ai_player_%d_enter", projection.PlayerID), func(s *connectionSession) bool {
+			return !slices.Contains(ready[s], projection)
+		}, func(recipient []byte) ([]byte, error) {
 			return game.BuildLocalEnterRoomNotification(recipient, notification)
 		})
 	}

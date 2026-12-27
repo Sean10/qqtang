@@ -191,6 +191,15 @@ input[type="search"]::-webkit-search-cancel-button { cursor: pointer; }
   height: calc(100vh - 2rem); padding: 1.2rem;
 }
 .sidebar .search-field { flex: none; margin-bottom: .9rem; }
+.ai-settings { flex: none; margin: 0 0 .9rem; padding: 1rem .1rem .9rem; border-block: 1px dashed var(--line); }
+.ai-heading, .ai-controls { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.ai-heading label { font-size: .96rem; font-weight: 750; }
+.ai-heading small { color: #19775d; font-weight: 650; }
+.ai-controls { margin: .6rem 0; }
+.ai-controls select { flex: 1; min-width: 0; }
+.ai-controls button { flex: none; align-self: stretch; height: auto; }
+.ai-settings p, .ai-settings small { font-size: .76rem; line-height: 1.5; }
+.ai-settings > small { color: var(--muted); }
 .account-list { flex: 1; display: grid; align-content: start; gap: .45rem; margin: 0 -.4rem .9rem; padding: 0 .4rem .2rem; overflow-y: auto; }
 .account-card {
   display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: .7rem;

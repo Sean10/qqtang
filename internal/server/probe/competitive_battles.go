@@ -64,7 +64,14 @@ func (server *Server) scheduleCompetitiveTimeout(schedule competitiveTimeoutSche
 		return
 	}
 	server.log(logEvent{Level: "info", Event: "competitive_timeout_scheduled", RoomID: fmt.Sprint(schedule.RoomID), Result: fmt.Sprintf("game_%d_duration_%s", schedule.GameID, schedule.Duration)})
-	server.runAfter(schedule.Duration, func() { server.completeCompetitiveTimeout(schedule) })
+	server.runAfter(schedule.Duration, func() {
+		live := server.competitiveAIRuntimeForGame(schedule.GameID)
+		if remaining := live.remainingSceneTime(schedule.ResultTimeMS, time.Now()); remaining > 0 {
+			server.runAfter(remaining, func() { server.completeCompetitiveTimeout(schedule) })
+			return
+		}
+		server.completeCompetitiveTimeout(schedule)
+	})
 }
 
 func (server *Server) completeCompetitiveTimeout(schedule competitiveTimeoutSchedule) {

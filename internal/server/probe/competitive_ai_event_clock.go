@@ -8,6 +8,14 @@ import "qqtang/internal/protocol/game"
 func competitiveAIEventClock(message game.BattleMessageData) uint32 {
 	e := game.GameEvent{Schema: uint16(message.DataID), Body: message.Data}
 	switch e.Schema {
+	case game.NotifyPlayerRelive:
+		if v, err := game.ParsePlayerReliveEvent(e); err == nil {
+			return v.ClientTime
+		}
+	case game.NotifyPlayerGetBun, game.NotifyPlayerPutBun:
+		if v, err := game.ParseBunActionEvent(e); err == nil {
+			return v.ClientTime
+		}
 	case game.NotifyBombExplode:
 		if v, err := game.ParseBombExplodeEvent(e); err == nil {
 			return v.ClientTime

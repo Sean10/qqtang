@@ -204,6 +204,9 @@ func (session *connectionSession) setUIN(uin uint32) {
 }
 
 func (session *connectionSession) setRoomID(roomID uint16) {
+	if session.RoomID != roomID {
+		session.teamPreview.take()
+	}
 	session.RoomID = roomID
 	session.liveRoomID.Store(uint32(roomID))
 }

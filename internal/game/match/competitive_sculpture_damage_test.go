@@ -21,6 +21,34 @@ func addSculpturePiece(t *testing.T, b *CompetitiveBattle, player uint16, tick u
 	return r
 }
 
+func TestSculpturePutDownIsNotADeposit(t *testing.T) {
+	b := newSculptureDamageBattle(t)
+	take := func(clock uint32) {
+		t.Helper()
+		if _, ok, err := b.RecordSculptureAction(true, 1, clock, 283, 222, 2, 12); err != nil || !ok {
+			t.Fatalf("pickup %t %v", ok, err)
+		}
+	}
+	take(185783)
+	if !b.RecordSculptureDrop(1, 188366) || b.RecordSculptureDrop(1, 188366) {
+		t.Fatal("drop must consume one carry slot")
+	}
+	if _, still := b.sculptures.carriedBy[1]; still || b.sculptures.progressByTeam[1] != 0 || b.objectives[1] != 0 {
+		t.Fatal("temporary drop counted as deposit")
+	}
+	take(189072)
+	if b.RecordSculptureDrop(1, 188366) {
+		t.Fatal("late drop released a newer pickup")
+	}
+	if _, ok := b.sculptures.carriedBy[1]; !ok {
+		t.Fatal("re-pick lost")
+	}
+	addSculpturePiece(t, b, 1, 194403, 11, 3)
+	if b.sculptures.progressByTeam[1] != 1 || b.objectives[1] != 1 {
+		t.Fatal("actual delivery must score once")
+	}
+}
+
 func TestSculptureDamageUsesNativeFiveCellFootprint(t *testing.T) {
 	for _, tc := range []struct {
 		name            string

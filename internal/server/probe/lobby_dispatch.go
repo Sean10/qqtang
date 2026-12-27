@@ -127,12 +127,14 @@ func (server *Server) handleLobbyMessage(config ListenerConfig, session *connect
 					}
 					postResponse = func() {
 						if newlyJoined {
+							server.clearTeamPreview(enterRequest.RoomID)
 							server.broadcastRoomNotification(enterRequest.RoomID, session.UIN, "qqt_enter_room_peer_notify", func(recipient []byte) ([]byte, error) {
 								return game.BuildLocalEnterRoomNotification(recipient, notification)
 							})
 						}
 						server.sendRoomRoleRefresh(session, data, enterRequest.RoomID, roleRefresh)
 						if newlyJoined {
+							server.syncTeamPreview(enterRequest.RoomID)
 							server.broadcastRoomLobbyMutation(session.Profile.SectionID, enterRequest.RoomID, false, "qqt_room_lobby_push_enter")
 						}
 					}
@@ -174,10 +176,12 @@ func (server *Server) handleLobbyMessage(config ListenerConfig, session *connect
 						Player: player.Player, RoomID: roomID, Attach: player.Attach, SpouseUIN: player.SpouseUIN,
 					}
 					postResponse = func() {
+						server.clearTeamPreview(roomID)
 						server.broadcastRoomNotification(roomID, session.UIN, "qqt_join_room_peer_notify", func(recipient []byte) ([]byte, error) {
 							return game.BuildLocalEnterRoomNotification(recipient, notification)
 						})
 						server.sendRoomRoleRefresh(session, data, roomID, roleRefresh)
+						server.syncTeamPreview(roomID)
 						server.broadcastRoomLobbyMutation(session.Profile.SectionID, roomID, false, "qqt_room_lobby_push_join")
 					}
 					break
@@ -220,6 +224,7 @@ func (server *Server) handleLobbyMessage(config ListenerConfig, session *connect
 				}
 				sectionID := session.Profile.SectionID
 				postResponse = func() {
+					server.syncTeamPreview(roomID)
 					server.broadcastRoomLobbyMutation(sectionID, roomID, false, "qqt_room_lobby_push_create")
 				}
 			}

@@ -21,6 +21,12 @@ const (
 	SceneOxygenBottle      uint32 = 26
 )
 
+// Sculpture fragments use the same reveal/placement mechanics as ordinary
+// pickups, but their carry slot is confirmed by the objective arbitrator.
+func IsSculptureFragment(sceneID uint32) bool {
+	return sceneID >= uint32(sceneelement.SculptureFragment12) && sceneID <= uint32(sceneelement.SculptureFragment15)
+}
+
 func supportedPickupEffect(sceneID uint32) (AttributeKind, byte, bool) {
 	switch sceneID {
 	case SceneBombCapacitySmall:
@@ -38,6 +44,9 @@ func supportedPickupEffect(sceneID uint32) (AttributeKind, byte, bool) {
 	case SceneSpeedLarge:
 		return AttributeSpeedRate, 8, true
 	default:
+		if IsSculptureFragment(sceneID) {
+			return AttributeNone, 0, true
+		}
 		if _, ok := sceneelement.NativeBattleActionPickup(sceneelement.ID(sceneID)); ok {
 			return AttributeNone, 0, true
 		}

@@ -53,6 +53,7 @@ func (server *Server) handleRoomMessage(config ListenerConfig, session *connecti
 					server.broadcastRoomNotification(roomID, session.UIN, followUpResult+"_peer", func(recipient []byte) ([]byte, error) {
 						return game.BuildLocalChangeTeamNotificationForRecipient(recipient, roomID, notification)
 					})
+					server.syncTeamPreview(roomID)
 				}
 			}
 			if selectionErr != nil {
@@ -82,6 +83,7 @@ func (server *Server) handleRoomMessage(config ListenerConfig, session *connecti
 					server.broadcastRoomNotification(roomID, session.UIN, followUpResult+"_peer", func(recipient []byte) ([]byte, error) {
 						return game.BuildLocalChangeRoleNotificationForRecipient(recipient, roomID, notification)
 					})
+					server.syncTeamPreview(roomID)
 				}
 			}
 			if selectionErr != nil {
@@ -139,6 +141,7 @@ func (server *Server) handleRoomMessage(config ListenerConfig, session *connecti
 					server.broadcastRoomNotification(roomID, session.UIN, followUpResult+"_peer", func(recipient []byte) ([]byte, error) {
 						return game.BuildLocalSetSeatStatusNotification(recipient, roomID, seatRequest.SeatID, seatRequest.NewStatus)
 					})
+					server.syncTeamPreview(roomID)
 					server.broadcastRoomLobbyMutation(session.Profile.SectionID, roomID, false, "qqt_room_lobby_push_seat")
 				}
 			}
@@ -167,6 +170,7 @@ func (server *Server) handleRoomMessage(config ListenerConfig, session *connecti
 					server.broadcastRoomNotification(roomID, session.UIN, result+"_peer", func(recipient []byte) ([]byte, error) {
 						return game.BuildLocalChangeRoomTypeNotification(recipient, roomID, selection.GameType, selection.ContinueID)
 					})
+					server.syncTeamPreview(roomID)
 					server.broadcastRoomLobbyMutation(session.Profile.SectionID, roomID, false, "qqt_room_lobby_push_type")
 				}
 			}
@@ -204,6 +208,7 @@ func (server *Server) handleRoomMessage(config ListenerConfig, session *connecti
 						server.broadcastRoomNotification(roomID, session.UIN, result+"_peer", func(recipient []byte) ([]byte, error) {
 							return game.BuildLocalModifyRoomInfoNotification(recipient, roomID, selection.MapID, selection.GameType, selection.ContinueID)
 						})
+						server.syncTeamPreview(roomID)
 						server.broadcastRoomLobbyMutation(session.Profile.SectionID, roomID, false, "qqt_room_lobby_push_map")
 					}
 				}
@@ -229,6 +234,7 @@ func (server *Server) handleRoomMessage(config ListenerConfig, session *connecti
 					server.broadcastRoomNotification(roomID, session.UIN, result+"_peer", func(recipient []byte) ([]byte, error) {
 						return game.BuildLocalModifyRoomNotificationForRecipient(recipient, roomID, modifyRequest.Flags, modifyRequest.RoomName, notificationFlag, notificationPassword)
 					})
+					server.syncTeamPreview(roomID)
 					server.broadcastRoomLobbyMutation(session.Profile.SectionID, roomID, false, "qqt_room_lobby_push_properties")
 				}
 			}
@@ -298,6 +304,7 @@ func (server *Server) handleRoomMessage(config ListenerConfig, session *connecti
 				if ownerErr == nil {
 					sectionID := session.Profile.SectionID
 					postResponse = appendPostResponse(postResponse, func() {
+						server.syncTeamPreview(roomID)
 						server.broadcastRoomLobbyMutation(sectionID, roomID, departure.Empty, "qqt_room_lobby_push_leave")
 					})
 				}
