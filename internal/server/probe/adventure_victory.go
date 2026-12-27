@@ -93,7 +93,7 @@ func (server *Server) completeAdventureFinalVictoryOnRoomActor(schedule adventur
 		if len(template) == 0 {
 			continue
 		}
-		notification, buildErr := game.BuildLocalGameOverPushForRecipient(template, schedule.roomID, server.nextGameDataSequence(), gameOver)
+		notification, buildErr := game.BuildLocalGameOverPushForRecipient(template, schedule.roomID, server.nextGameDataSequence(), server.cardDisplay(schedule.roomID, gameOver))
 		if buildErr != nil {
 			server.log(logEvent{Level: "error", Event: "adventure_final_victory_encode_failed", ConnectionID: member.connectionID, RoomID: fmt.Sprint(schedule.roomID), ErrorContext: buildErr.Error()})
 			continue

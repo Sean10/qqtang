@@ -2,6 +2,8 @@
 
 > **本项目永久免费，请勿付费购买。** 公开获取地址：<https://github.com/kuuhaku1314/qqtang>
 
+本分支基于 v1.3.4，包含 Apple Silicon 本机启动器、原生服务端、GM 模式积分管理和按场次使用的倍率卡。已有完整发行目录的用户可查看 [Mac 和 Linux 本地部署说明](docs/local-desktop.md)。
+
 ## 普通玩家
 
 注：较旧的 Windows 或未安装运行库的 Windows Server 启动时，可能提示 `onnxruntime error` 或 DLL 初始化失败。请安装 [Microsoft Visual C++ x64 运行库](https://aka.ms/vc14/vc_redist.x64.exe)，安装完成后重新启动服务端。

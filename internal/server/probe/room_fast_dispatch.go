@@ -604,7 +604,7 @@ func (server *Server) competitiveFastSettlementAfterUnlock(session *connectionSe
 			if len(template) == 0 {
 				continue
 			}
-			packet, err := game.BuildLocalGameOverPushForRecipient(template, roomID, server.nextGameDataSequence(), settlement.GameOver)
+			packet, err := game.BuildLocalGameOverPushForRecipient(template, roomID, server.nextGameDataSequence(), server.cardDisplay(roomID, settlement.GameOver))
 			if err != nil {
 				server.log(logEvent{Level: "error", Event: "competitive_fast_game_over_build_failed", ConnectionID: member.connectionID, RoomID: fmt.Sprint(roomID), Result: fmt.Sprintf("game_%d", gameID), ErrorContext: err.Error()})
 				continue

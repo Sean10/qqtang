@@ -3,6 +3,7 @@ package probe
 import (
 	"context"
 	"encoding/binary"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -39,7 +40,7 @@ func TestBreakEggHandlerCommitsOneAtomicExchangeBeforeResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &Server{playerStore: store, breakEggCatalog: catalog}
+	server := &Server{playerStore: store, breakEggCatalog: catalog, logWriter: io.Discard}
 	session := &connectionSession{UIN: uin, Profile: profile, auxiliary: true}
 	payload := make([]byte, 16)
 	binary.BigEndian.PutUint32(payload[0:4], uin)
@@ -83,6 +84,10 @@ func TestBreakEggHandlerCommitsOneAtomicExchangeBeforeResult(t *testing.T) {
 		if item.NumOfItem != want[item.ItemID] {
 			t.Fatalf("break-egg absolute item %+v, want %d", item, want[item.ItemID])
 		}
+	}
+	retry := server.handleFunctionalItemMessage(session, "test", request)
+	if !retry.handled || retry.result != "break_egg_rejected" || len(retry.beforeResponse) != 0 {
+		t.Fatalf("empty inventory received another reward: %s", retry.result)
 	}
 	for itemID, quantity := range want {
 		item, found, loadErr := store.InventoryItem(ctx, uin, itemID)

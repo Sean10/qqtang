@@ -115,6 +115,7 @@ async function loadHealth() {
 
 async function loadProgression() {
   state.progression = await api("/gm/api/progression");
+  state.modeEditor = createModeEditor($("profile-modes"), state.progression.mode_levels);
   $("profile-identity").innerHTML = state.progression.identities.map((entry) =>
     `<option value="${entry.value}">${escapeHTML(entry.label)}（${entry.value}）</option>`).join("");
   $("profile-degree").innerHTML = state.progression.competitive_ranks.map((rank) =>
@@ -282,6 +283,8 @@ function renderAccountHeader() {
 
 function renderProfile() {
   const { uin, profile } = state.account;
+  setValue("profile-honor", profile.honor);
+  state.modeEditor.load(state.account.mode_points);
   const game = profile.game_info;
   setValue("profile-uin", uin); setValue("profile-player-id", profile.player_id); setValue("profile-nickname", profile.nickname);
   setValue("profile-gender", profile.gender); setValue("profile-degree", game.degree);
@@ -406,6 +409,9 @@ const saveProfile = accountAction(async () => {
     losses: numberValue("profile-losses"), draws: numberValue("profile-draws"), tutorial_completed: $("profile-tutorial").checked
   };
   const password = $("profile-password").value;
+  const modes = state.modeEditor.values();
+  if (modes.some((score, i) => score !== state.account.mode_points[i])) payload.mode_points = modes;
+  if (numberValue("profile-honor") !== state.account.profile.honor) payload.honor = numberValue("profile-honor");
   let account = await api(`/gm/api/accounts/${uin}`, { method: "PUT", body: JSON.stringify(payload) });
   if (password) account = await api(`/gm/api/accounts/${uin}/password`, { method: "PUT", body: JSON.stringify({ password }) });
   const current = applyAccountResponse(uin, account);

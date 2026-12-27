@@ -114,7 +114,7 @@ func (server *Server) completeCompetitiveTimeoutOnRoomActor(schedule competitive
 		if len(template) == 0 {
 			continue
 		}
-		packet, buildErr := game.BuildLocalGameOverPushForRecipient(template, schedule.RoomID, server.nextGameDataSequence(), gameOver)
+		packet, buildErr := game.BuildLocalGameOverPushForRecipient(template, schedule.RoomID, server.nextGameDataSequence(), server.cardDisplay(schedule.RoomID, gameOver))
 		if buildErr != nil {
 			server.log(logEvent{Level: "error", Event: "competitive_timeout_notify_failed", ConnectionID: member.connectionID, RoomID: fmt.Sprint(schedule.RoomID), Result: fmt.Sprintf("game_%d", schedule.GameID), ErrorContext: buildErr.Error()})
 			continue

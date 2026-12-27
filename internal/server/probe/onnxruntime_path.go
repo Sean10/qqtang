@@ -10,6 +10,8 @@ import (
 func bundledONNXRuntimePath(goos, goarch string) (string, error) {
 	var name string
 	switch goos {
+	case "darwin":
+		name = "libonnxruntime.1.29.0.dylib"
 	case "windows":
 		name = "onnxruntime.dll"
 	case "linux":

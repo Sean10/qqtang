@@ -127,3 +127,24 @@ func buildLocalJoinRoomSuccess(requestPacket []byte, response JoinRoomResponseOl
 	}
 	return buildLocalResponse(requestPacket, request, JoinRoomCommand, payload, entropy)
 }
+
+// BuildLocalSelectedChatSuccess projects a previously admitted member into
+// their selected chat room without performing a second room search.
+func BuildLocalSelectedChatSuccess(requestPacket []byte, response JoinRoomResponseOld) ([]byte, error) {
+	selected, err := DecodeLocalEnterRoomRequest(requestPacket)
+	if err != nil {
+		return nil, err
+	}
+	if selected.RoomID != response.RoomID {
+		return nil, fmt.Errorf("selected room %d does not match %d", selected.RoomID, response.RoomID)
+	}
+	request, err := decodeLocalPacket(requestPacket)
+	if err != nil {
+		return nil, err
+	}
+	payload, err := response.MarshalNetworkBinary()
+	if err != nil {
+		return nil, err
+	}
+	return buildLocalNotificationFromRequest(requestPacket, request, JoinRoomCommand, payload, nil)
+}

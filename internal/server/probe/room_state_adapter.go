@@ -270,6 +270,11 @@ func (server *Server) enterRoomResponse(session *connectionSession, snapshot roo
 		GameType: byte(snapshot.Settings.GameType), BackgroundID: snapshot.BackgroundID,
 		WeddingModeID: snapshot.WeddingModeID,
 	}
+	if snapshot.Settings.GameType == roomstate.GameTypeChat && !snapshot.WeddingPending && !snapshot.WeddingActive {
+		if mode, ceremonial := game.ChatBackgroundWeddingMode(snapshot.BackgroundID); ceremonial {
+			response.WeddingModeID = mode
+		}
+	}
 	for index := range response.SeatStatus {
 		response.SeatStatus[index] = game.EnterRoomSeatOpen
 	}

@@ -6,12 +6,14 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const script = fs.readFileSync(path.join(__dirname, "web/app.js"), "utf8");
+const script = ["mode-progress.js", "app.js"]
+  .map((file) => fs.readFileSync(path.join(__dirname, "web", file), "utf8")).join("\n");
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
 function element() {
   let text = "", html = "";
   const classes = new Set();
+  const listeners = new Map();
   return {
     value: "", checked: false, disabled: false, inert: false, options: [{}], dataset: {},
     style: { setProperty() {} },
@@ -29,7 +31,11 @@ function element() {
     set innerHTML(value) { html = value; },
     get innerHTML() { return html; },
     add(value) { this.options.push(value); },
-    addEventListener() {}, setAttribute() {}, focus() {}, select() {}, close() {}, showModal() {},
+    append() {}, setAttribute() {}, focus() {}, select() {}, close() {}, showModal() {},
+    get valueAsNumber() { return Number(this.value); },
+    get validity() { return { valid: this.valueAsNumber >= this.min && this.valueAsNumber <= this.max }; },
+    addEventListener(type, handler) { listeners.set(type, handler); },
+    dispatch(type) { listeners.get(type)(); },
     reportValidity() { return true; },
   };
 }
@@ -42,7 +48,9 @@ function fixture() {
   };
   const account = (uin, nickname, quantity) => ({
     uin,
+    mode_points: [0, 0, 0],
     profile: {
+      honor: 0,
       nickname, player_id: uin, gender: 0, identity: 0, tutorial_completed: true,
       inventory: [{ id: 100, quantity }],
       game_info: { degree: 1, points: 0, extended_points: 0, money: 10, wins: 0, losses: 0, draws: 0 },
@@ -69,7 +77,16 @@ function fixture() {
     console, AbortController, Map, WeakMap,
     Option: function (text, value) { this.text = text; this.value = value; },
     confirm: () => true, setTimeout: () => 1, clearTimeout() {},
-    document: { getElementById: node, createElement: element, querySelectorAll: () => [], querySelector: (selector) => selector === ".app" ? node("app-root") : null },
+    document: {
+      getElementById: node,
+      createElement: () => {
+        const el = element();
+        Object.defineProperty(el, "id", { set(id) { nodes.set(id, el); } });
+        return el;
+      },
+      querySelectorAll: () => [],
+      querySelector: (selector) => selector === ".app" ? node("app-root") : null,
+    },
     fetch: async (url, options = {}) => {
       const method = options.method || "GET", body = options.body ? JSON.parse(options.body) : undefined;
       requests.push({ method, url, body });
@@ -93,6 +110,8 @@ function fixture() {
         else if (method === "DELETE" && suffix === "") delete stored[match[1]];
         else if (method === "PUT" && suffix === "/password") value.testPassword = body.password;
         else if (method === "PUT" && suffix === "") {
+          if (body.mode_points) value.mode_points = body.mode_points;
+          if (body.honor !== undefined) value.profile.honor = body.honor;
           Object.assign(value.profile, { nickname: body.nickname, gender: body.gender, identity: body.identity, tutorial_completed: body.tutorial_completed });
           Object.assign(value.profile.game_info, { degree: body.degree, points: body.points, extended_points: body.adventure_points, money: body.money, wins: body.wins, losses: body.losses, draws: body.draws });
         } else assert(method === "GET" && suffix === "", "Unsupported request");
@@ -107,10 +126,36 @@ function fixture() {
   vm.runInContext(script.replace(/start\(\)\.catch\(reportError\);\s*$/, "") +
     "\nglobalThis.app = {state, selectAccount, updateInventory, removeInventory, grantPet, removePet, grantItem, confirmGrantItem, createAccount, deleteAccount, saveProfile, setProfileDirty};", context);
   const app = context.app;
+  app.state.modeEditor = context.createModeEditor(node("profile-modes"), [0, 500, 2000, 10000, 50000, 100000, 200000]);
   app.state.accounts = summaries();
   const edit = (id, value) => { node(id).value = value; app.setProfileDirty(true); };
   return { app, node, stored, requests, holdNext, edit };
 }
+
+test("mode ranks, progress, and honor stay with their selected account", async () => {
+  const { app, node, stored, requests, edit } = fixture();
+  await app.selectAccount(1001);
+  edit("mode-level-0", "2");
+  node("mode-level-0").dispatch("change");
+  edit("mode-score-1", "540");
+  node("mode-score-1").dispatch("input");
+  assert.equal(Number(node("mode-level-1").value), 2);
+  edit("mode-score-2", "200000");
+  edit("profile-honor", "768");
+  await app.saveProfile();
+  assert.deepEqual(stored[1001].mode_points, [500, 540, 200000]);
+  assert.equal(stored[1001].profile.honor, 768);
+  await app.selectAccount(1002);
+  assert.equal(node("mode-score-1").valueAsNumber, 0);
+  assert.equal(node("profile-honor").valueAsNumber, 0);
+  await app.selectAccount(1001);
+  assert.equal(Number(node("mode-level-2").value), 7);
+  edit("profile-nickname", "Only the name");
+  await app.saveProfile();
+  const body = requests.filter((request) => request.method === "PUT").at(-1).body;
+  assert.equal("mode_points" in body, false);
+  assert.equal("honor" in body, false);
+});
 
 test("a write completes before any account switch or duplicate write is accepted", async () => {
   const { app, node, stored, requests, holdNext } = fixture();

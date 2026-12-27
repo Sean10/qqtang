@@ -125,7 +125,7 @@ func (server *Server) handleAdventurePlayerDeath(session *connectionSession, dat
 	}
 	gameOver := game.GameOverData{Time: death.ClientTime, Results: results, GameMode: game.SettlementGameModeAdventure}
 	applyAdventureOutcomeCourageMultiplier(&gameOver)
-	result.startFollowUp, err = game.BuildLocalGameOverNotifyFromDeath(data, session.RoomID, server.nextGameDataSequence(), gameOver)
+	result.startFollowUp, err = game.BuildLocalGameOverNotifyFromDeath(data, session.RoomID, server.nextGameDataSequence(), server.cardDisplay(session.RoomID, gameOver))
 	if err != nil {
 		return adventureDeathDispatchResult{}, err
 	}
@@ -144,7 +144,7 @@ func (server *Server) finalizeAdventurePendingVictory(session *connectionSession
 	if err != nil {
 		return adventureDeathDispatchResult{}, err
 	}
-	result.startFollowUp, err = game.BuildLocalGameOverNotifyFromEvent(data, session.RoomID, server.nextGameDataSequence(), gameOver)
+	result.startFollowUp, err = game.BuildLocalGameOverNotifyFromEvent(data, session.RoomID, server.nextGameDataSequence(), server.cardDisplay(session.RoomID, gameOver))
 	if err != nil {
 		return adventureDeathDispatchResult{}, err
 	}
