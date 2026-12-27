@@ -1,0 +1,8 @@
+(version 1)
+(allow default)
+(deny file-read-data file-write* (require-all (subpath "/Users") (require-not (subpath (param "QQ_BASE")))))
+(deny file-read-data file-write* (subpath "/Volumes"))
+(deny network-outbound (remote ip))
+(allow network-outbound (remote ip "localhost:*"))
+(deny network-inbound (local ip))
+(allow network-inbound (local ip "localhost:*"))
