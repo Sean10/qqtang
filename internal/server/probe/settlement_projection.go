@@ -2,6 +2,7 @@ package probe
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 
 	"qqtang/internal/game/match"
@@ -11,6 +12,7 @@ import (
 type adventureSettlementCommit struct {
 	Result                   game.GameResultCode
 	AdventurePoints          uint32
+	CourageTenths            uint64
 	OutcomeMultiplierPercent uint32
 	CollectedItems           map[uint32]uint32
 }
@@ -187,6 +189,7 @@ func applyAdventureOutcomeCourageMultiplier(data *game.GameOverData) {
 			remainder uint64
 		}
 		remainders := make([]remainderField, 0, len(result.Fields))
+		result.UnscaledCourage = slices.Clone(result.Fields)
 		var total, allocated uint64
 		for fieldIndex := range result.Fields {
 			score := uint64(result.Fields[fieldIndex].Score)
@@ -374,10 +377,20 @@ func adventureSettlementForPlayer(data game.GameOverData, playerID uint16) (adve
 	default:
 		return adventureSettlementCommit{}, fmt.Errorf("NOTIFY_GAME_OVER player %d has unsupported result %d", playerID, found.Result)
 	}
+	return adventureAwardForResult(*found), nil
+}
+
+func adventureAwardForResult(result game.GameResultData) adventureSettlementCommit {
+	var raw uint64
+	for _, field := range result.UnscaledCourage {
+		raw += uint64(field.Score)
+	}
+	numerator, denominator := adventureOutcomeMultiplier(result.Result)
 	return adventureSettlementCommit{
-		Result: found.Result, AdventurePoints: found.TotalFieldScore(),
-		OutcomeMultiplierPercent: adventureOutcomeMultiplierPercent(found.Result),
-	}, nil
+		Result: result.Result, AdventurePoints: result.TotalFieldScore(),
+		CourageTenths:            raw * numerator * 10 / denominator,
+		OutcomeMultiplierPercent: adventureOutcomeMultiplierPercent(result.Result),
+	}
 }
 
 func attachAdventureCollectedItems(battle *match.AdventureBattle, playerID uint16, settlement *adventureSettlementCommit) error {

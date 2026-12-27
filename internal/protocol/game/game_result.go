@@ -102,6 +102,8 @@ type GameResultData struct {
 	Remark   uint32
 	Point    uint32
 	Fields   []GameResultField
+	// Keep the pre-outcome weights for a card award. Only Fields is sent.
+	UnscaledCourage []GameResultField `json:"-"`
 }
 
 func (result GameResultData) appendNetworkBinary(dst []byte) ([]byte, error) {

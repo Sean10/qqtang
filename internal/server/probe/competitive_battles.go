@@ -116,12 +116,13 @@ func (server *Server) completeCompetitiveTimeoutOnRoomActor(schedule competitive
 	} else if resolution.WinnerTeamID != 0 {
 		timeoutResult = fmt.Sprintf("qqt_competitive_game_over_timeout_winner_team_%d", resolution.WinnerTeamID)
 	}
+	shown := server.cardDisplay(schedule.RoomID, schedule.GameID, gameOver)
 	for _, member := range members {
 		template := member.packetTemplate()
 		if len(template) == 0 {
 			continue
 		}
-		packet, buildErr := game.BuildLocalGameOverPushForRecipient(template, schedule.RoomID, server.nextGameDataSequence(), server.cardDisplay(schedule.RoomID, gameOver))
+		packet, buildErr := game.BuildLocalGameOverPushForRecipient(template, schedule.RoomID, server.nextGameDataSequence(), shown)
 		if buildErr != nil {
 			server.log(logEvent{Level: "error", Event: "competitive_timeout_notify_failed", ConnectionID: member.connectionID, RoomID: fmt.Sprint(schedule.RoomID), Result: fmt.Sprintf("game_%d", schedule.GameID), ErrorContext: buildErr.Error()})
 			continue

@@ -88,12 +88,13 @@ func (server *Server) completeAdventureFinalVictoryOnRoomActor(schedule adventur
 		server.log(logEvent{Level: "error", Event: "adventure_final_victory_result_failed", RoomID: fmt.Sprint(schedule.roomID), ErrorContext: err.Error()})
 		return
 	}
+	shown := server.cardDisplay(schedule.roomID, schedule.gameID, gameOver)
 	for _, member := range members {
 		template := member.packetTemplate()
 		if len(template) == 0 {
 			continue
 		}
-		notification, buildErr := game.BuildLocalGameOverPushForRecipient(template, schedule.roomID, server.nextGameDataSequence(), server.cardDisplay(schedule.roomID, gameOver))
+		notification, buildErr := game.BuildLocalGameOverPushForRecipient(template, schedule.roomID, server.nextGameDataSequence(), shown)
 		if buildErr != nil {
 			server.log(logEvent{Level: "error", Event: "adventure_final_victory_encode_failed", ConnectionID: member.connectionID, RoomID: fmt.Sprint(schedule.roomID), ErrorContext: buildErr.Error()})
 			continue

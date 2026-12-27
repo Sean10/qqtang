@@ -99,7 +99,7 @@ func (server *Server) prepareAdventureStageEliminations(triggerPacket []byte, ro
 		if err != nil {
 			return adventureStageEliminationPlan{}, err
 		}
-		source, err := game.BuildLocalGameOverNotifyFromEvent(triggerPacket, roomID, server.nextGameDataSequence(), server.cardDisplay(roomID, gameOver))
+		source, err := game.BuildLocalGameOverNotifyFromEvent(triggerPacket, roomID, server.nextGameDataSequence(), server.cardDisplay(roomID, gameID, gameOver))
 		if err != nil {
 			return adventureStageEliminationPlan{}, err
 		}
@@ -149,7 +149,7 @@ func (server *Server) applyAdventureStageEliminations(plan adventureStageElimina
 			session.mu.Unlock()
 			continue
 		}
-		err := server.commitAdventureSettlement(session, eliminated.settlement, session.connectionID)
+		err := server.commitAdventureSettlement(session, eliminated.settlement)
 		if err == nil {
 			departure, err = server.leaveSessionRoom(session, roomstate.LeaveEliminatedBetweenStages)
 		}

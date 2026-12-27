@@ -110,7 +110,7 @@ func (server *Server) handleCompetitiveDeath(session *connectionSession, data []
 		return result, nil
 	}
 	gameOver := competitiveGameOverData(death.ClientTime, resolution)
-	result.startFollowUp, err = game.BuildLocalGameOverNotifyFromDeath(data, session.RoomID, server.nextGameDataSequence(), server.cardDisplay(session.RoomID, gameOver))
+	result.startFollowUp, err = game.BuildLocalGameOverNotifyFromDeath(data, session.RoomID, server.nextGameDataSequence(), server.cardDisplay(session.RoomID, session.CurrentGameID, gameOver))
 	if err != nil {
 		return competitiveDeathDispatchResult{}, err
 	}
@@ -150,7 +150,7 @@ func (server *Server) competitiveKillConclusion(session *connectionSession, trig
 		return nil, "", nil, nil
 	}
 	gameOver := competitiveGameOverData(clientTime, resolution)
-	packet, err := game.BuildLocalGameOverNotifyFromEvent(trigger, session.RoomID, server.nextGameDataSequence(), server.cardDisplay(session.RoomID, gameOver))
+	packet, err := game.BuildLocalGameOverNotifyFromEvent(trigger, session.RoomID, server.nextGameDataSequence(), server.cardDisplay(session.RoomID, session.CurrentGameID, gameOver))
 	if err != nil {
 		return nil, "", nil, err
 	}
@@ -239,15 +239,16 @@ func (server *Server) finishCompetitiveDeparture(session *connectionSession, con
 		return
 	}
 	if transition.DepartingSettlement != nil {
-		if err := server.commitCompetitiveSettlement(session, *transition.DepartingSettlement, connectionID); err != nil {
+		if err := server.commitCompetitiveSettlement(session, *transition.DepartingSettlement); err != nil {
 			server.log(logEvent{Level: "error", Event: "competitive_departure_settlement_failed", ConnectionID: connectionID, ErrorContext: err.Error()})
 		}
 	}
 	if transition.Battle == nil || transition.GameOver == nil {
 		return
 	}
+	shown := server.cardDisplay(roomID, gameID, *transition.GameOver)
 	server.broadcastRoomNotification(roomID, session.UIN, "qqt_competitive_game_over_departure_peer", func(recipientPacket []byte) ([]byte, error) {
-		return game.BuildLocalGameOverPushForRecipient(recipientPacket, roomID, server.nextGameDataSequence(), server.cardDisplay(roomID, *transition.GameOver))
+		return game.BuildLocalGameOverPushForRecipient(recipientPacket, roomID, server.nextGameDataSequence(), shown)
 	})
 	members := server.liveRoomMatchSessions(roomID, gameID)
 	if len(members) == 0 {
