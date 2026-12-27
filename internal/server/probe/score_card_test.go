@@ -50,18 +50,18 @@ func TestCardViewKeepsSettlementUnscaled(t *testing.T) {
 		{PlayerID: 1, Point: 60, Fields: []game.GameResultField{{Count: 1, Score: 10}, {Score: 50}}},
 		{PlayerID: 2, Point: 10},
 	}}
-	seen := server.cardDisplay(12, base)
+	seen := server.cardDisplay(12, 1, base)
 	if seen.Results[0].Point != 6000 || seen.Results[0].TotalFieldScore() != 6000 || seen.Results[0].Fields[0].Count != 1 || seen.Results[1].Point != 10 {
 		t.Fatalf("bad display %+v", seen)
 	}
 	if base.Results[0].Point != 60 || base.Results[0].TotalFieldScore() != 60 {
 		t.Fatal("display changed original award")
 	}
-	if !reflect.DeepEqual(base, server.cardDisplay(13, base)) {
+	if !reflect.DeepEqual(base, server.cardDisplay(13, 1, base)) {
 		t.Fatal("unrelated room changed")
 	}
 	actor.replaceProfile(game.DefaultPlayerProfile())
-	if !reflect.DeepEqual(base, server.cardDisplay(12, base)) {
+	if !reflect.DeepEqual(base, server.cardDisplay(12, 1, base)) {
 		t.Fatal("obsolete multiplier")
 	}
 }
@@ -70,8 +70,8 @@ func TestScoreCardStacksWithOtherRewards(t *testing.T) {
 	p := game.DefaultPlayerProfile()
 	p.Inventory = []game.ItemInfo{game.NewPermanentItemInfo(30100, 1)}
 	effects := finalizeCompetitivePointEffects(competitivePointEffects{BasePoints: 100, EquipmentPercent: 5, PetPercent: 15, PetDoubleApplied: true, WinMultiplier: 2})
-	p, change, err := application.ProjectCompetitiveSettlement(p, application.CompetitiveSettlement{NativeRule: 3, Points: effects.FinalPoints, Result: game.GameResultWin})
-	if err != nil || change.AppliedPoints != 4800 || len(p.Inventory) != 0 || game.ModeTotals(p.PatternPoints)[0] != 10 || change.UsedScoreCard != 30100 {
+	p, change, err := application.ProjectCompetitiveSettlement(p, application.CompetitiveSettlement{NativeRule: 3, Points: effects.BasePoints, Bonus: effects.bonus(), Result: game.GameResultWin})
+	if err != nil || change.AppliedPoints != 4800 || len(p.Inventory) != 0 || game.ModeTotals(p.PatternPoints)[0] != 48 || change.UsedScoreCard != 30100 {
 		t.Fatalf("multiplier stacking: %+v %v", change, err)
 	}
 }

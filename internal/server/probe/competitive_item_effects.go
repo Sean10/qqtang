@@ -9,6 +9,7 @@ import (
 
 	"qqtang/internal/game/itemeffect"
 	"qqtang/internal/protocol/game"
+	"qqtang/internal/server/application"
 )
 
 const antiKickCardItemID = uint16(100)
@@ -100,22 +101,40 @@ func (server *Server) applyCompetitiveItemPointEffects(profile game.PlayerProfil
 	return finalizeCompetitivePointEffects(effects)
 }
 
-func finalizeCompetitivePointEffects(effects competitivePointEffects) competitivePointEffects {
-	points := uint64(effects.BasePoints)
-	points += uint64(effects.BasePoints) * uint64(effects.EquipmentPercent+effects.PetPercent) / 100
-	points *= uint64(effects.WinMultiplier)
+func (effects competitivePointEffects) bonus() application.ScoreBonus {
+	multiplier := max(1, effects.WinMultiplier)
 	if effects.PetDoubleApplied {
-		points *= 2
+		multiplier *= 2
 	}
-	if points > math.MaxUint32 {
-		points = math.MaxUint32
+	return application.ScoreBonus{Percent: effects.EquipmentPercent + effects.PetPercent, Multiplier: multiplier}
+}
+
+func (effects petRewardEffects) bonus() application.ScoreBonus {
+	bonus := application.ScoreBonus{Percent: effects.Percent, Multiplier: 1}
+	if effects.DoubleApplied {
+		bonus.Multiplier = 2
 	}
-	effects.FinalPoints = uint32(points)
+	return bonus
+}
+
+func finalizeCompetitivePointEffects(effects competitivePointEffects) competitivePointEffects {
+	award := application.CompetitiveSettlement{Points: effects.BasePoints, Bonus: effects.bonus()}
+	effects.FinalPoints = award.Earned(application.ScoreCard{Multiplier: 1})
 	return effects
 }
 
 func (server *Server) applyCompetitiveSessionRewardEffects(session *connectionSession, result game.GameResultCode, basePoints, baseMoney uint32) (competitivePointEffects, petRewardEffects, error) {
-	effects := server.applyCompetitiveItemPointEffects(session.Profile, session.selectedRoleID(), result, basePoints)
+	// SQLite stores role assignments separately from the raw inventory.
+	// Refresh the equipment view even after a previous settlement reloaded it.
+	profile := session.Profile
+	if application.ActiveScoreCard(profile.Inventory).Multiplier > 1 {
+		projected, _, err := server.projectProfileEquipment(context.Background(), session.UIN, profile)
+		if err != nil {
+			return competitivePointEffects{}, petRewardEffects{}, err
+		}
+		profile = projected
+	}
+	effects := server.applyCompetitiveItemPointEffects(profile, session.selectedRoleID(), result, basePoints)
 	moneyEffects := petRewardEffects{BaseValue: baseMoney, FinalValue: baseMoney}
 	itemIDs, petID, petTypeID, err := server.carriedPetEffectItemIDs(session)
 	if err != nil {

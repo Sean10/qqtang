@@ -2522,12 +2522,13 @@ func (server *Server) completeCompetitiveAIConclusionOnRoomActor(runtime *liveCo
 		server.removeCompetitiveBattle(runtime.gameID)
 		return
 	}
+	shown := server.cardDisplay(runtime.roomID, runtime.gameID, gameOver)
 	for _, member := range members {
 		template := member.packetTemplate()
 		if len(template) == 0 {
 			continue
 		}
-		packet, err := game.BuildLocalGameOverPushForRecipient(template, runtime.roomID, server.nextGameDataSequence(), server.cardDisplay(runtime.roomID, gameOver))
+		packet, err := game.BuildLocalGameOverPushForRecipient(template, runtime.roomID, server.nextGameDataSequence(), shown)
 		if err != nil {
 			continue
 		}

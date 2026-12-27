@@ -135,13 +135,13 @@ type connectionSession struct {
 	// livePlayerID is the immutable room-wire identity used while locating a
 	// peer. Keeping it atomic avoids re-locking the request actor's session
 	// from inside a dispatcher that already owns actor.mu.
-	livePlayerID        atomic.Uint32
-	liveSectionID       atomic.Uint32
-	liveKinIndex        atomic.Uint32
-	liveRoleID          atomic.Uint32
-	liveScoreMultiplier atomic.Uint32
-	liveAICard          atomic.Bool
-	teamPreview         teamReadyPreview
+	livePlayerID     atomic.Uint32
+	liveSectionID    atomic.Uint32
+	liveKinIndex     atomic.Uint32
+	liveRoleID       atomic.Uint32
+	liveScoreProfile atomic.Pointer[game.PlayerProfile]
+	liveAICard       atomic.Bool
+	teamPreview      teamReadyPreview
 	// pendingProfile is a lock-free handoff from an auxiliary connection (for
 	// example the native shop socket) to the primary game connection.  A
 	// dispatcher must never hold one connection's session.mu while waiting for
@@ -218,7 +218,12 @@ func (session *connectionSession) replaceProfile(profile game.PlayerProfile) {
 	session.liveSectionID.Store(uint32(session.Profile.SectionID))
 	session.liveKinIndex.Store(session.Profile.KinIndex)
 	session.liveRoleID.Store(uint32(session.Profile.GameInfo.RoleID))
-	session.liveScoreMultiplier.Store(application.ActiveScoreCard(profile.Inventory).Multiplier)
+	if application.ActiveScoreCard(profile.Inventory).Multiplier > 1 {
+		view := clonePlayerProfile(profile)
+		session.liveScoreProfile.Store(&view)
+	} else {
+		session.liveScoreProfile.Store(nil)
+	}
 	session.liveAICard.Store(profileOwnsActiveUncollectedItem(profile, game.CompetitiveAICardItemID))
 }
 
@@ -1634,13 +1639,14 @@ func (server *Server) finishAdventureDeparture(session *connectionSession, conne
 		err = attachAdventureCollectedItems(transition.Battle, session.Profile.PlayerID, &settlement)
 	}
 	if err == nil {
-		err = server.commitAdventureSettlement(session, settlement, connectionID)
+		err = server.commitAdventureSettlement(session, settlement)
 	}
 	if err != nil {
 		server.log(logEvent{Level: "error", Event: "adventure_departure_actor_settlement_failed", ConnectionID: connectionID, ErrorContext: err.Error()})
 	}
+	shown := server.cardDisplay(roomID, gameID, *transition.GameOver)
 	server.broadcastRoomNotification(roomID, session.UIN, "qqt_adventure_game_over_departure_all_players_eliminated", func(recipientPacket []byte) ([]byte, error) {
-		return game.BuildLocalGameOverPushForRecipient(recipientPacket, roomID, server.nextGameDataSequence(), server.cardDisplay(roomID, *transition.GameOver))
+		return game.BuildLocalGameOverPushForRecipient(recipientPacket, roomID, server.nextGameDataSequence(), shown)
 	})
 	members := server.liveRoomMatchSessions(roomID, gameID)
 	if len(members) == 0 {

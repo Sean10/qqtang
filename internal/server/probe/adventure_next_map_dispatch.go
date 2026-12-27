@@ -70,7 +70,7 @@ func (server *Server) handleAdventureNextMap(session *connectionSession, data []
 		}
 		gameOver := game.GameOverData{Time: nextRequest.ClientTime, Results: results, GameMode: game.SettlementGameModeAdventure}
 		applyAdventureOutcomeCourageMultiplier(&gameOver)
-		result.followUp, err = game.BuildLocalGameOverNotifyFromEvent(data, session.RoomID, server.nextGameDataSequence(), server.cardDisplay(session.RoomID, gameOver))
+		result.followUp, err = game.BuildLocalGameOverNotifyFromEvent(data, session.RoomID, server.nextGameDataSequence(), server.cardDisplay(session.RoomID, session.CurrentGameID, gameOver))
 		if err != nil {
 			return result, err
 		}

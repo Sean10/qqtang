@@ -511,6 +511,8 @@ func (service *PlayerService) ConsumePreparedItem(ctx context.Context, uin uint3
 type AdventureSettlement struct {
 	Result          game.GameResultCode
 	AdventurePoints uint32
+	CourageTenths   uint64
+	Bonus           ScoreBonus
 	CollectedItems  map[uint32]uint32
 }
 
@@ -518,6 +520,7 @@ type CompetitiveSettlement struct {
 	NativeRule     uint32
 	Result         game.GameResultCode
 	Points         uint32
+	Bonus          ScoreBonus
 	MoneyReward    uint32
 	CollectedItems map[uint32]uint32
 }
@@ -593,12 +596,16 @@ func ProjectCompetitiveSettlement(profile game.PlayerProfile, settlement Competi
 		updated.GameInfo.EqualNum = saturatingAdd(updated.GameInfo.EqualNum, 1)
 	case game.GameResultWin:
 		updated.GameInfo.WinNum = saturatingAdd(updated.GameInfo.WinNum, 1)
-		updated.PatternPoints, modeGrew = game.WithModeWin(updated.PatternPoints, settlement.NativeRule, card.Multiplier)
+		modeAward := uint32(1)
+		if card.Multiplier > 1 {
+			modeAward = settlement.Bonus.apply(1, card, 0)
+		}
+		updated.PatternPoints, modeGrew = game.WithModeWin(updated.PatternPoints, settlement.NativeRule, modeAward)
 	default:
 		return game.PlayerProfile{}, game.ProgressionChange{}, fmt.Errorf("unsupported competitive settlement result %d", settlement.Result)
 	}
 	var progression game.ProgressionChange
-	updated.GameInfo, progression = game.ApplyCompetitiveExperience(updated.GameInfo, card.Scale(settlement.Points))
+	updated.GameInfo, progression = game.ApplyCompetitiveExperience(updated.GameInfo, settlement.Earned(card))
 	if err := card.consume(&updated, &progression, modeGrew); err != nil {
 		return game.PlayerProfile{}, game.ProgressionChange{}, err
 	}
@@ -710,7 +717,7 @@ func ProjectAdventureSettlement(profile game.PlayerProfile, settlement Adventure
 	updated := cloneProfile(profile)
 	var progression game.ProgressionChange
 	card := ActiveScoreCard(profile.Inventory)
-	updated.GameInfo, progression = game.ApplyAdventureExperience(updated.GameInfo, card.Scale(settlement.AdventurePoints))
+	updated.GameInfo, progression = game.ApplyAdventureExperience(updated.GameInfo, settlement.Earned(card))
 	if err := card.consume(&updated, &progression, false); err != nil {
 		return game.PlayerProfile{}, game.ProgressionChange{}, err
 	}

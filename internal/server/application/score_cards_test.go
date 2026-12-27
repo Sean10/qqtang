@@ -11,6 +11,52 @@ import (
 	"qqtang/internal/server/persistence"
 )
 
+func TestScoreCardRoundsAfterAllCompetitiveBonuses(t *testing.T) {
+	for i, rule := range []uint32{3, 4, 6} {
+		for slot, mult := range []uint32{10, 100, 1000} {
+			p := game.DefaultPlayerProfile()
+			p.Inventory = []game.ItemInfo{game.NewPermanentItemInfo(uint16(30100+slot), 2)}
+			got, delta, err := ProjectCompetitiveSettlement(p, CompetitiveSettlement{NativeRule: rule, Result: game.GameResultWin, Points: 90, Bonus: ScoreBonus{Percent: 36, Multiplier: 2}})
+			want := []uint32{0, 0, 0}
+			want[i] = 272 * mult / 100
+			if err != nil || delta.AppliedPoints != 24480*mult/100 || !reflect.DeepEqual(game.ModeTotals(got.PatternPoints), want) || got.Inventory[0].NumOfItem != 1 || got.GameInfo.WinNum != 1 {
+				t.Fatalf("rule %d x%d earned %d modes %v err %v", rule, mult, delta.AppliedPoints, game.ModeTotals(got.PatternPoints), err)
+			}
+		}
+	}
+}
+
+func TestScoreCardAdventureRoundsOnlyAfterPetAndCard(t *testing.T) {
+	for i, want := range []uint32{142, 1428, 14280} {
+		p := game.DefaultPlayerProfile()
+		p.Inventory = []game.ItemInfo{game.NewPermanentItemInfo(uint16(30100+i), 1)}
+		// 15 courage on a loss earns 10.5 before applying pet and card.
+		award := AdventureSettlement{Result: game.GameResultLoss, AdventurePoints: 11, CourageTenths: 105, Bonus: ScoreBonus{Percent: 36}}
+		got, delta, err := ProjectAdventureSettlement(p, award)
+		if err != nil || delta.AppliedPoints != want || got.GameInfo.ExtPoint != want || len(got.Inventory) != 0 {
+			t.Fatalf("card %d earned %d want %d, err %v", i, delta.AppliedPoints, want, err)
+		}
+	}
+}
+
+func TestScoreCardModifiersRespectCapsAndUnboostedRounding(t *testing.T) {
+	p := game.DefaultPlayerProfile()
+	award := CompetitiveSettlement{NativeRule: 3, Result: game.GameResultWin, Points: 90, Bonus: ScoreBonus{Percent: 36, Multiplier: 2}}
+	plain, delta, err := ProjectCompetitiveSettlement(p, award)
+	if err != nil || delta.AppliedPoints != 244 || game.ModeTotals(plain.PatternPoints)[0] != 1 {
+		t.Fatalf("no card: %+v %v", delta, err)
+	}
+	p.Inventory = []game.ItemInfo{game.NewPermanentItemInfo(30102, 1)}
+	p.GameInfo.Point = game.MaxPlayerExperience - 3
+	p.PatternPoints, _ = game.NewModeProgress([]uint32{199999, 11, 0})
+	award.Points = math.MaxUint32
+	award.Bonus = ScoreBonus{Multiplier: 4, Percent: math.MaxUint32}
+	got, delta, err := ProjectCompetitiveSettlement(p, award)
+	if err != nil || delta.AppliedPoints != 3 || delta.EarnedPoints != math.MaxUint32 || game.ModeTotals(got.PatternPoints)[0] != 200000 || len(got.Inventory) != 0 {
+		t.Fatalf("capped: %+v %v", delta, err)
+	}
+}
+
 func TestOneScoreCardPerSettlement(t *testing.T) {
 	for index, factor := range []uint32{10, 100, 1000} {
 		profile := game.DefaultPlayerProfile()

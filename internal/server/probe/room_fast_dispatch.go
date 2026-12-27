@@ -611,12 +611,13 @@ func (server *Server) competitiveFastSettlementAfterUnlock(session *connectionSe
 		if len(members) == 0 {
 			members = []*connectionSession{session}
 		}
+		shown := server.cardDisplay(roomID, gameID, settlement.GameOver)
 		for _, member := range members {
 			template := member.packetTemplate()
 			if len(template) == 0 {
 				continue
 			}
-			packet, err := game.BuildLocalGameOverPushForRecipient(template, roomID, server.nextGameDataSequence(), server.cardDisplay(roomID, settlement.GameOver))
+			packet, err := game.BuildLocalGameOverPushForRecipient(template, roomID, server.nextGameDataSequence(), shown)
 			if err != nil {
 				server.log(logEvent{Level: "error", Event: "competitive_fast_game_over_build_failed", ConnectionID: member.connectionID, RoomID: fmt.Sprint(roomID), Result: fmt.Sprintf("game_%d", gameID), ErrorContext: err.Error()})
 				continue
