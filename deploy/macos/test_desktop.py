@@ -1,5 +1,5 @@
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 from pathlib import Path
 import tempfile
 import json
@@ -139,8 +139,15 @@ class DesktopTests(TestCase):
         ), patch.object(desktop, "limit_idle_wait") as limiter, patch.object(
             desktop.time, "sleep"
         ):
-            desktop.watch()
-            limiter.assert_called_once_with([3, 4], 5)
+            server = Mock()
+            desktop.watch(server)
+            limiter.assert_called_once_with([3, 4], 5, server)
+
+    def test_idle_helper_wait_ends_when_server_exits(self):
+        server = Mock()
+        server.poll.return_value = 0
+        with patch.object(desktop.time, "sleep", side_effect=AssertionError):
+            desktop.limit_idle_wait([], 5, server)
 
     def test_watch_reacts_to_resource_limits_and_missing_server(self):
         procs = [
@@ -156,15 +163,15 @@ class DesktopTests(TestCase):
             cpu=26,
             disk_free_gib=160,
         )
-        with patch.object(desktop, "snapshot", return_value=snap), patch.object(
-            desktop.time, "sleep"
-        ) as sleep:
+        server = Mock()
+        server.wait.side_effect = desktop.subprocess.TimeoutExpired("qqt-server", 5)
+        with patch.object(desktop, "snapshot", return_value=snap):
             with self.assertRaisesRegex(RuntimeError, "资源保护"):
-                desktop.watch()
-            self.assertEqual(sleep.call_count, 3)
+                desktop.watch(server)
+            self.assertEqual(server.wait.call_args_list, [call(timeout=5)] * 3)
         with patch.object(desktop, "snapshot", return_value={"processes": procs[:1]}):
             with self.assertRaisesRegex(RuntimeError, "服务端"):
-                desktop.watch()
+                desktop.watch(server)
 
     def test_idle_helper_is_resumed_after_interrupt(self):
         with patch.object(desktop.psutil, "Process") as proc, patch.object(
@@ -393,5 +400,7 @@ class DesktopTests(TestCase):
         ) as pause:
             desktop.run(server_only=True)
             ctl.assert_called_once_with("start-server")
-            pause.assert_called_once_with(5)
-            ctl.return_value.wait.assert_called_once_with(timeout=10)
+            pause.assert_not_called()
+            self.assertEqual(
+                ctl.return_value.wait.call_args_list, [call(timeout=5), call(timeout=10)]
+            )
