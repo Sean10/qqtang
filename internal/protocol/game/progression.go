@@ -26,6 +26,7 @@ type AdventureRank struct {
 // tables. AppliedPoints can be smaller than EarnedPoints when the client cap is
 // reached.
 type ProgressionChange struct {
+	UsedScoreCard  uint16 `json:"used_score_card,omitempty"`
 	PreviousPoints uint32 `json:"previous_points"`
 	CurrentPoints  uint32 `json:"current_points"`
 	EarnedPoints   uint32 `json:"earned_points"`

@@ -2439,7 +2439,7 @@ func (server *Server) completeCompetitiveAIConclusionOnRoomActor(runtime *liveCo
 		if len(template) == 0 {
 			continue
 		}
-		packet, err := game.BuildLocalGameOverPushForRecipient(template, runtime.roomID, server.nextGameDataSequence(), gameOver)
+		packet, err := game.BuildLocalGameOverPushForRecipient(template, runtime.roomID, server.nextGameDataSequence(), server.cardDisplay(runtime.roomID, gameOver))
 		if err != nil {
 			continue
 		}

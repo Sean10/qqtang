@@ -121,6 +121,7 @@ type accountSummary struct {
 }
 
 type accountDetail struct {
+	ModePoints         []uint32               `json:"mode_points"`
 	UIN                uint32                 `json:"uin"`
 	Profile            game.PlayerProfile     `json:"profile"`
 	InventoryItems     []itemView             `json:"inventory_items"`
@@ -141,18 +142,20 @@ type passwordUpdateRequest struct {
 }
 
 type updateAccountRequest struct {
-	Nickname          *string `json:"nickname"`
-	Gender            *byte   `json:"gender"`
-	IconID            *byte   `json:"icon_id"`
-	Identity          *uint32 `json:"identity"`
-	TutorialCompleted *bool   `json:"tutorial_completed"`
-	Points            *uint32 `json:"points"`
-	Money             *uint32 `json:"money"`
-	Degree            *uint16 `json:"degree"`
-	AdventurePoints   *uint32 `json:"adventure_points"`
-	Wins              *uint32 `json:"wins"`
-	Losses            *uint32 `json:"losses"`
-	Draws             *uint32 `json:"draws"`
+	Honor             *uint32  `json:"honor"`
+	ModePoints        []uint32 `json:"mode_points"`
+	Nickname          *string  `json:"nickname"`
+	Gender            *byte    `json:"gender"`
+	IconID            *byte    `json:"icon_id"`
+	Identity          *uint32  `json:"identity"`
+	TutorialCompleted *bool    `json:"tutorial_completed"`
+	Points            *uint32  `json:"points"`
+	Money             *uint32  `json:"money"`
+	Degree            *uint16  `json:"degree"`
+	AdventurePoints   *uint32  `json:"adventure_points"`
+	Wins              *uint32  `json:"wins"`
+	Losses            *uint32  `json:"losses"`
+	Draws             *uint32  `json:"draws"`
 }
 
 type identityOption struct {
@@ -295,6 +298,7 @@ func (server *Server) handleProgression(writer http.ResponseWriter, request *htt
 			{Value: uint32(game.IdentityPurpleDiamond), Label: "紫钻贵族"},
 		},
 		"competitive_ranks": game.CompetitiveRanks(),
+		"mode_levels":       game.ModeLevelStarts(),
 		"adventure_ranks":   game.AdventureRanks(),
 	})
 }
@@ -570,6 +574,19 @@ func (server *Server) handleAccountProfile(writer http.ResponseWriter, request *
 }
 
 func applyAccountUpdate(profile *game.PlayerProfile, input updateAccountRequest) error {
+	if input.ModePoints != nil {
+		if len(profile.PatternPoints) != 0 && len(profile.PatternPoints) != 3 {
+			return fmt.Errorf("存档包含非标准模式记录，已保留原值")
+		}
+		points, err := game.NewModeProgress(input.ModePoints)
+		if err != nil {
+			return err
+		}
+		profile.PatternPoints = points
+	}
+	if input.Honor != nil {
+		profile.Honor = *input.Honor
+	}
 	if input.Nickname != nil {
 		profile.Nickname = strings.TrimSpace(*input.Nickname)
 	}
@@ -648,7 +665,7 @@ func (server *Server) writeAccount(writer http.ResponseWriter, ctx context.Conte
 		}
 	}
 	writeJSON(writer, status, accountDetail{
-		UIN: uin, Profile: profile, InventoryItems: inventoryItems,
+		UIN: uin, Profile: profile, InventoryItems: inventoryItems, ModePoints: game.ModeTotals(profile.PatternPoints),
 		Loadouts: loadouts, Pets: pets, PasswordConfigured: passwordConfigured,
 	})
 }

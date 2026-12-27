@@ -99,7 +99,7 @@ func (server *Server) prepareAdventureStageEliminations(triggerPacket []byte, ro
 		if err != nil {
 			return adventureStageEliminationPlan{}, err
 		}
-		source, err := game.BuildLocalGameOverNotifyFromEvent(triggerPacket, roomID, server.nextGameDataSequence(), gameOver)
+		source, err := game.BuildLocalGameOverNotifyFromEvent(triggerPacket, roomID, server.nextGameDataSequence(), server.cardDisplay(roomID, gameOver))
 		if err != nil {
 			return adventureStageEliminationPlan{}, err
 		}

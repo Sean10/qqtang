@@ -34,6 +34,37 @@ func TestChatBackgroundListChangeBroadcastAndEnterProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	peer.setRoomID(roomID)
+	payload := make([]byte, 27)
+	binary.BigEndian.PutUint32(payload[:4], peerUIN)
+	binary.BigEndian.PutUint16(payload[8:10], roomID)
+	payload[10] = 1
+	selection := testLocalRoutedPacketWithPayload(t, game.EnterRoomCommand, 2, 0xffff, roomID, peerUIN, payload)
+	assertEntry := func(response game.EnterRoomResponseOld, want uint16) {
+		t.Helper()
+		wire, err := server.selectedRoomResponse(selection, response)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entry, err := game.InspectLocalPacket(wire)
+		if err != nil || entry.Command != want {
+			t.Fatalf("entry for background %d: command %d, want %d, err=%v", response.BackgroundID, entry.Command, want, err)
+		}
+	}
+	for _, tc := range []struct {
+		background uint32
+		mode       uint16
+	}{{0, 0}, {1, 0}, {5, 1}, {7, 0}, {9, 0}} {
+		room, _ := server.worldState().Room(roomID)
+		snapshot := room.Snapshot()
+		snapshot.BackgroundID = tc.background
+		got, err := server.enterRoomResponse(peer, snapshot)
+		if err != nil || got.WeddingModeID != tc.mode || got.BackgroundID != tc.background {
+			t.Fatalf("background %d guest mode=%d, want %d, err=%v", tc.background, got.WeddingModeID, tc.mode, err)
+		}
+		if tc.background == 0 {
+			assertEntry(got, game.JoinRoomCommand)
+		}
+	}
 
 	listPayload := binary.BigEndian.AppendUint32(nil, ownerUIN)
 	listPayload = binary.BigEndian.AppendUint32(listPayload, 100)
@@ -107,6 +138,7 @@ func TestChatBackgroundListChangeBroadcastAndEnterProjection(t *testing.T) {
 	if enterResponse.BackgroundID != 7 || created.BackgroundID != 0 {
 		t.Fatalf("enter background = %d, initial=%d", enterResponse.BackgroundID, created.BackgroundID)
 	}
+	assertEntry(enterResponse, game.EnterRoomCommand)
 }
 
 func TestChatBackgroundRejectsNonOwnerWithoutBroadcast(t *testing.T) {

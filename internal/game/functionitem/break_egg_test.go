@@ -25,3 +25,31 @@ func TestBreakEggCatalogAppliesHammerTierBoost(t *testing.T) {
 		t.Fatalf("tier/reward = %d/%+v", tier, reward)
 	}
 }
+
+func TestReleaseBreakEggTiersAndWeightedPrizes(t *testing.T) {
+	catalog, err := LoadBreakEggCatalog(filepath.Join("..", "..", "..", "configs", "break-egg-rewards.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, egg := range []uint16{IronEggItemID, SilverEggItemID, GoldEggItemID, ColorEggItemID} {
+		for j, hammer := range []uint16{IronHammerItemID, SilverHammerItemID, GoldHammerItemID} {
+			want := uint16(min(4, i+j+1))
+			draw := 0
+			for _, prize := range catalog.rewardTiers[want] {
+				for range prize.Weight {
+					if draw > 255 {
+						t.Fatal("fixture requires multi-byte draw samples")
+					}
+					got, tier, err := catalog.Select(egg, hammer, bytes.NewReader([]byte{byte(draw)}))
+					if err != nil || tier != want || got != prize {
+						t.Fatalf("egg %d hammer %d draw %d, tier %d got %+v want %+v: %v", egg, hammer, draw, tier, got, prize, err)
+					}
+					draw++
+				}
+			}
+		}
+	}
+	if _, _, err := catalog.Select(IronEggItemID, IronHammerItemID, bytes.NewReader(nil)); err == nil {
+		t.Fatal("failed draw returned a reward")
+	}
+}

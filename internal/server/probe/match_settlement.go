@@ -364,6 +364,7 @@ func (server *Server) completeCompetitiveRoomMatchOnRoomActor(actor *connectionS
 }
 
 type preparedCompetitiveRoomSettlement struct {
+	nativeRule   uint32
 	session      *connectionSession
 	playerID     uint16
 	uin          uint32
@@ -373,6 +374,17 @@ type preparedCompetitiveRoomSettlement struct {
 	baseProfile  game.PlayerProfile
 	profile      game.PlayerProfile
 	progression  game.ProgressionChange
+}
+
+func (server *Server) settlementModeRule(mapID uint32) uint32 {
+	if server.mapCatalog == nil {
+		return 0
+	}
+	selected, ok := server.mapCatalog.CompetitiveMapMetadata(mapID)
+	if !ok {
+		return 0
+	}
+	return selected.NativeRule
 }
 
 func (server *Server) prepareCompetitiveRoomSettlement(session *connectionSession, settlement competitiveSettlementCommit) (preparedCompetitiveRoomSettlement, error) {
@@ -387,7 +399,8 @@ func (server *Server) prepareCompetitiveRoomSettlement(session *connectionSessio
 	}
 	settlement.MoneyReward = moneyEffects.FinalValue
 	return preparedCompetitiveRoomSettlement{
-		session: session, playerID: session.Profile.PlayerID, uin: session.UIN,
+		nativeRule: server.settlementModeRule(session.CurrentMapID),
+		session:    session, playerID: session.Profile.PlayerID, uin: session.UIN,
 		settlement: settlement, pointEffects: pointEffects, moneyEffects: moneyEffects, baseProfile: clonePlayerProfile(session.Profile),
 	}, nil
 }
@@ -399,7 +412,7 @@ func (server *Server) persistCompetitiveRoomSettlements(prepared []preparedCompe
 	if server.playerStore == nil {
 		for index := range prepared {
 			updated, progression, err := application.ProjectCompetitiveSettlement(prepared[index].baseProfile, application.CompetitiveSettlement{
-				Result: prepared[index].settlement.Result, Points: prepared[index].pointEffects.FinalPoints,
+				NativeRule: prepared[index].nativeRule, Result: prepared[index].settlement.Result, Points: prepared[index].pointEffects.FinalPoints,
 				MoneyReward: prepared[index].settlement.MoneyReward, CollectedItems: prepared[index].settlement.CollectedItems,
 			})
 			if err != nil {
@@ -419,7 +432,7 @@ func (server *Server) persistCompetitiveRoomSettlements(prepared []preparedCompe
 			return fmt.Errorf("cannot persist competitive settlement for player %d without a UIN", item.playerID)
 		}
 		requests = append(requests, application.CompetitiveSettlementRequest{UIN: item.uin, Settlement: application.CompetitiveSettlement{
-			Result: item.settlement.Result, Points: item.pointEffects.FinalPoints, MoneyReward: item.settlement.MoneyReward,
+			NativeRule: item.nativeRule, Result: item.settlement.Result, Points: item.pointEffects.FinalPoints, MoneyReward: item.settlement.MoneyReward,
 			CollectedItems: item.settlement.CollectedItems,
 		}})
 	}
@@ -446,6 +459,7 @@ func (server *Server) applyCompetitiveRoomSettlementProfiles(prepared []prepared
 		if item.session != lockedActor {
 			item.session.mu.Unlock()
 		}
+		server.refreshScoreCard(item.session, item.profile, item.progression.UsedScoreCard)
 		server.log(logEvent{
 			Level: "info", Event: "competitive_profile_result_committed", ConnectionID: item.session.connectionID, AccountID: fmt.Sprint(item.uin),
 			Result: fmt.Sprintf("outcome_%d_points_outcome_base_%d_points_pre_effect_%d_equipment_percent_%d_pet_percent_%d_pet_double_chance_%d_pet_double_applied_%t_win_multiplier_%d_final_%d_applied_%d_total_%d_degree_%d_money_base_%d_pet_percent_%d_pet_double_chance_%d_pet_double_applied_%t_money_final_%d_balance_%d", item.settlement.Result, item.settlement.OutcomeBasePoints, item.pointEffects.BasePoints, item.pointEffects.EquipmentPercent, item.pointEffects.PetPercent, item.pointEffects.PetDoubleChance, item.pointEffects.PetDoubleApplied, item.pointEffects.WinMultiplier, item.pointEffects.FinalPoints, item.progression.AppliedPoints, item.profile.GameInfo.Point, item.profile.GameInfo.Degree, item.moneyEffects.BaseValue, item.moneyEffects.Percent, item.moneyEffects.DoubleChance, item.moneyEffects.DoubleApplied, item.settlement.MoneyReward, item.profile.GameInfo.Money),
@@ -576,6 +590,7 @@ func (server *Server) applyAdventureRoomSettlementProfiles(prepared []preparedAd
 		if item.session != lockedActor {
 			item.session.mu.Unlock()
 		}
+		server.refreshScoreCard(item.session, item.profile, item.progression.UsedScoreCard)
 		server.log(logEvent{
 			Level: "info", Event: "adventure_profile_reward_committed", ConnectionID: item.session.connectionID, AccountID: fmt.Sprint(item.uin),
 			Result: fmt.Sprintf("outcome_%d_courage_outcome_multiplier_percent_%d_adventure_points_pre_effect_%d_applied_%d_extended_points_%d_level_%d_to_%d_leveled_up_%t", item.settlement.Result, item.settlement.OutcomeMultiplierPercent, item.baseAdventurePoints, item.progression.AppliedPoints, item.profile.GameInfo.ExtPoint, previousRank.Level, currentRank.Level, currentRank.Level > previousRank.Level),
@@ -600,10 +615,12 @@ func (server *Server) commitCompetitiveSettlement(session *connectionSession, se
 		return pointEffectsErr
 	}
 	settlement.MoneyReward = moneyEffects.FinalValue
-	updated, progression, err := application.ProjectCompetitiveSettlement(session.Profile, application.CompetitiveSettlement{
-		Result: settlement.Result, Points: pointEffects.FinalPoints, MoneyReward: settlement.MoneyReward,
+	award := application.CompetitiveSettlement{
+		NativeRule: server.settlementModeRule(session.CurrentMapID),
+		Result:     settlement.Result, Points: pointEffects.FinalPoints, MoneyReward: settlement.MoneyReward,
 		CollectedItems: settlement.CollectedItems,
-	})
+	}
+	updated, progression, err := application.ProjectCompetitiveSettlement(session.Profile, award)
 	if err != nil {
 		return err
 	}
@@ -612,14 +629,12 @@ func (server *Server) commitCompetitiveSettlement(session *connectionSession, se
 		if serviceErr != nil {
 			return serviceErr
 		}
-		updated, progression, err = players.ApplyCompetitiveSettlement(context.Background(), session.UIN, session.Profile, application.CompetitiveSettlement{
-			Result: settlement.Result, Points: pointEffects.FinalPoints, MoneyReward: settlement.MoneyReward,
-			CollectedItems: settlement.CollectedItems,
-		})
+		updated, progression, err = players.ApplyCompetitiveSettlement(context.Background(), session.UIN, session.Profile, award)
 		if err != nil {
 			return err
 		}
 	}
+	server.refreshScoreCard(session, updated, progression.UsedScoreCard)
 	session.replaceProfile(updated)
 	server.log(logEvent{
 		Level: "info", Event: "competitive_profile_result_committed", ConnectionID: connectionID, AccountID: fmt.Sprint(session.UIN),
@@ -655,7 +670,7 @@ func (server *Server) commitAdventureSettlement(session *connectionSession, sett
 		}
 		settlement.CollectedItems = collected
 	}
-	updated, err := projectAdventureSettlement(session.Profile, settlement)
+	updated, progression, err := application.ProjectAdventureSettlement(session.Profile, application.AdventureSettlement{Result: settlement.Result, AdventurePoints: settlement.AdventurePoints, CollectedItems: settlement.CollectedItems})
 	if err != nil {
 		return err
 	}
@@ -670,7 +685,6 @@ func (server *Server) commitAdventureSettlement(session *connectionSession, sett
 		if serviceErr != nil {
 			return serviceErr
 		}
-		var progression game.ProgressionChange
 		updated, progression, err = players.ApplyAdventureSettlement(context.Background(), session.UIN, session.Profile, application.AdventureSettlement{
 			Result: settlement.Result, AdventurePoints: settlement.AdventurePoints, CollectedItems: settlement.CollectedItems,
 		})
@@ -679,6 +693,7 @@ func (server *Server) commitAdventureSettlement(session *connectionSession, sett
 		}
 		appliedPoints = progression.AppliedPoints
 	}
+	server.refreshScoreCard(session, updated, progression.UsedScoreCard)
 	session.replaceProfile(updated)
 	server.log(logEvent{
 		Level: "info", Event: "adventure_profile_reward_committed", ConnectionID: connectionID,

@@ -94,7 +94,7 @@ func (server *Server) handleMatchGameOver(session *connectionSession, data []byt
 	}
 
 	if rewritten {
-		output.response, event, err = game.BuildLocalGameOverRelay(data, gameOver)
+		output.response, event, err = game.BuildLocalGameOverRelay(data, server.cardDisplay(session.RoomID, gameOver))
 	} else {
 		output.response, event, err = game.BuildLocalGameEventRelay(data)
 	}
@@ -102,7 +102,7 @@ func (server *Server) handleMatchGameOver(session *connectionSession, data []byt
 		return output, err
 	}
 	if rewritten {
-		output.followUp, event, err = game.BuildLocalGameOverNotification(data, session.RoomID, server.nextGameDataSequence(), gameOver)
+		output.followUp, event, err = game.BuildLocalGameOverNotification(data, session.RoomID, server.nextGameDataSequence(), server.cardDisplay(session.RoomID, gameOver))
 	} else {
 		output.followUp, event, err = game.BuildLocalGameEventNotification(data, session.RoomID, server.nextGameDataSequence())
 	}

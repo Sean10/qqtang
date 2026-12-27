@@ -134,10 +134,11 @@ type connectionSession struct {
 	// livePlayerID is the immutable room-wire identity used while locating a
 	// peer. Keeping it atomic avoids re-locking the request actor's session
 	// from inside a dispatcher that already owns actor.mu.
-	livePlayerID  atomic.Uint32
-	liveSectionID atomic.Uint32
-	liveKinIndex  atomic.Uint32
-	liveRoleID    atomic.Uint32
+	livePlayerID        atomic.Uint32
+	liveSectionID       atomic.Uint32
+	liveKinIndex        atomic.Uint32
+	liveRoleID          atomic.Uint32
+	liveScoreMultiplier atomic.Uint32
 	// pendingProfile is a lock-free handoff from an auxiliary connection (for
 	// example the native shop socket) to the primary game connection.  A
 	// dispatcher must never hold one connection's session.mu while waiting for
@@ -214,6 +215,7 @@ func (session *connectionSession) replaceProfile(profile game.PlayerProfile) {
 	session.liveSectionID.Store(uint32(session.Profile.SectionID))
 	session.liveKinIndex.Store(session.Profile.KinIndex)
 	session.liveRoleID.Store(uint32(session.Profile.GameInfo.RoleID))
+	session.liveScoreMultiplier.Store(application.ActiveScoreCard(profile.Inventory).Multiplier)
 }
 
 func (session *connectionSession) applyPendingProfile() {
@@ -1626,7 +1628,7 @@ func (server *Server) finishAdventureDeparture(session *connectionSession, conne
 		server.log(logEvent{Level: "error", Event: "adventure_departure_actor_settlement_failed", ConnectionID: connectionID, ErrorContext: err.Error()})
 	}
 	server.broadcastRoomNotification(roomID, session.UIN, "qqt_adventure_game_over_departure_all_players_eliminated", func(recipientPacket []byte) ([]byte, error) {
-		return game.BuildLocalGameOverPushForRecipient(recipientPacket, roomID, server.nextGameDataSequence(), *transition.GameOver)
+		return game.BuildLocalGameOverPushForRecipient(recipientPacket, roomID, server.nextGameDataSequence(), server.cardDisplay(roomID, *transition.GameOver))
 	})
 	members := server.liveRoomMatchSessions(roomID, gameID)
 	if len(members) == 0 {

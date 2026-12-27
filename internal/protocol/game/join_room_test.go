@@ -79,3 +79,28 @@ func TestBuildLocalJoinRoomUnavailableFailure(t *testing.T) {
 		t.Fatalf("join-room unavailable room ID = %d, want 0", got)
 	}
 }
+
+func TestNamedChatEntryKeepsSelectedRoomAndBackground(t *testing.T) {
+	response := JoinRoomResponseOld{RoomName: "普通聊天室", EnterRoomResponseOld: EnterRoomResponseOld{
+		RoomID: 9, LocalTeamID: 1, LocalSeatID: 1, RoomOwnerID: 1, GameType: 4, BackgroundID: 2,
+		SeatStatus: [8]EnterRoomSeatStatus{EnterRoomSeatOccupied, EnterRoomSeatOpen, EnterRoomSeatOpen, EnterRoomSeatOpen, EnterRoomSeatOpen, EnterRoomSeatOpen, EnterRoomSeatOpen, EnterRoomSeatOpen},
+		Players:    []EnterRoomPlayer{{Player: PlayerInfoInRoomOldFromProfile(1_000_001, DefaultPlayerProfile(), 1, 1, 0)}},
+	}}
+	packet := testEnterRoomPacket(t)
+	encoded, err := BuildLocalSelectedChatSuccess(packet, response)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inspection, err := InspectLocalPacket(encoded)
+	want, marshalErr := response.MarshalNetworkBinary()
+	if err != nil || marshalErr != nil || inspection.Command != JoinRoomCommand || !bytes.Equal(inspection.Payload, want) {
+		t.Fatalf("incorrect selected chat response %v/%v", err, marshalErr)
+	}
+	response.RoomID = 7
+	if _, err := BuildLocalSelectedChatSuccess(packet, response); err == nil {
+		t.Fatal("mismatched room accepted")
+	}
+	if _, err := BuildLocalSelectedChatSuccess(testJoinRoomPacket(t), response); err == nil {
+		t.Fatal("wrong request type accepted")
+	}
+}

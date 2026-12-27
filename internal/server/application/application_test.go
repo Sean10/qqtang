@@ -113,6 +113,7 @@ func TestPlayerServiceRunsAssetLifecycleWithoutClient(t *testing.T) {
 	}
 	seed := game.DefaultPlayerProfile()
 	seed.GameInfo.Money = 5000
+	seed.Honor, seed.GameInfo.Point = 23, 140
 	profile, err := service.LoadOrCreate(ctx, 1000001, seed)
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +136,8 @@ func TestPlayerServiceRunsAssetLifecycleWithoutClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if afterReject.GameInfo.Money != profile.GameInfo.Money || len(afterReject.Inventory) != 0 {
+	if afterReject.GameInfo.Money != profile.GameInfo.Money || len(afterReject.Inventory) != 0 ||
+		afterReject.Honor != 23 || afterReject.GameInfo.Point != 140 {
 		t.Fatalf("rejected purchase mutated profile: %+v", afterReject)
 	}
 
@@ -145,6 +147,9 @@ func TestPlayerServiceRunsAssetLifecycleWithoutClient(t *testing.T) {
 	}
 	if purchased.Status != PurchaseSuccess || purchased.BalanceLeft != 4000 || len(purchased.Profile.Inventory) != 1 {
 		t.Fatalf("unexpected sugar purchase result: %+v", purchased)
+	}
+	if purchased.Profile.Honor != 23 || purchased.Profile.GameInfo.Point != 140 {
+		t.Fatal("sugar purchase changed honor or competitive points")
 	}
 	profile, err = service.UpdateItemStatuses(ctx, 1000001, purchased.Profile.GameInfo.RoleID, purchased.Profile,
 		[]game.ItemStatusChange{{ItemID: 20043, NewStatus: 1}})

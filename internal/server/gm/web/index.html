@@ -86,11 +86,17 @@
             <section class="card">
               <div class="card-head"><div><p class="eyebrow">Assets</p><h3>资产与战绩</h3></div><p id="profile-winrate">胜率 —</p></div>
               <div class="form-grid cols-3">
-                <label class="field span-all">QQ糖币<input id="profile-money" type="number" min="0" max="4294967295" required></label>
+                <label class="field span-2">QQ糖币<input id="profile-money" type="number" min="0" max="99999999" required></label>
+                <label class="field">声望值<input id="profile-honor" type="number" min="0" max="4294967295" required></label>
                 <label class="field">胜场<input id="profile-wins" type="number" min="0" max="4294967295" required></label>
                 <label class="field">败场<input id="profile-losses" type="number" min="0" max="4294967295" required></label>
                 <label class="field">平场<input id="profile-draws" type="number" min="0" max="4294967295" required></label>
               </div>
+            </section>
+
+            <section class="card span-all">
+              <div class="card-head"><div><p class="eyebrow">Mode progress</p><h3>模式等级</h3></div><p>每胜一局，该模式积 1 分。选择等级可填入起始积分。</p></div>
+              <div class="form-grid cols-3" id="profile-modes"></div>
             </section>
 
             <div id="profile-savebar" class="savebar span-all">
@@ -202,6 +208,7 @@
   </dialog>
 
   <div id="toast" class="toast hidden" role="status"></div>
+  <script src="/gm/mode-progress.js" defer></script>
   <script src="/gm/app.js" defer></script>
 </body>
 </html>

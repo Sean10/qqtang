@@ -7,6 +7,24 @@ import (
 	"qqtang/internal/protocol/game"
 )
 
+// Keep normal room admission and password checks. The 5.2 desktop client
+// opens its wedding panel on direct chat entry, including for ordinary rooms.
+// Its named join view shows the selected room with its actual background.
+func (server *Server) selectedRoomResponse(data []byte, response game.EnterRoomResponseOld) ([]byte, error) {
+	if roomstate.GameType(response.GameType) == roomstate.GameTypeChat {
+		if state, ok := server.worldState().Room(response.RoomID); ok {
+			snapshot := state.Snapshot()
+			_, wedding := game.ChatBackgroundWeddingMode(snapshot.BackgroundID)
+			if !wedding && !snapshot.WeddingPending && !snapshot.WeddingActive {
+				return game.BuildLocalSelectedChatSuccess(data, game.JoinRoomResponseOld{
+					EnterRoomResponseOld: response, RoomName: snapshot.Properties.Name,
+				})
+			}
+		}
+	}
+	return game.BuildLocalEnterRoomSuccess(data, response)
+}
+
 // handleLobbyMessage owns player/room-list queries and room creation or entry.
 // It returns transport work while lobby and room state stay in their domain
 // packages.
@@ -81,7 +99,7 @@ func (server *Server) handleLobbyMessage(config ListenerConfig, session *connect
 			var newlyJoined bool
 			roomResponse, newlyJoined, enterErr = server.enterSessionRoom(session, enterRequest)
 			if enterErr == nil {
-				response, enterErr = game.BuildLocalEnterRoomSuccess(data, roomResponse)
+				response, enterErr = server.selectedRoomResponse(data, roomResponse)
 			}
 			if enterErr != nil {
 				response, _ = game.BuildLocalEnterRoomFailure(data, enterRoomRejectionResult(enterErr), enterRequest.RoomID)
