@@ -170,11 +170,13 @@ def helper_details(pid):
         return None
 
 
-def limit_idle_wait(helpers, seconds):
+def limit_idle_wait(helpers, seconds, server=None):
     """Reduce only idle polling, matching each helper to its own client."""
     deadline = time.monotonic() + seconds
     bindings = [details for pid in helpers if (details := helper_details(pid))]
     while time.monotonic() < deadline:
+        if server is not None and server.poll() is not None:
+            return
         paused = []
         try:
             for p, path, client_pid in bindings:
@@ -216,7 +218,7 @@ def stop():
                 control("stop-server")
 
 
-def watch(server_only=False):
+def watch(server, server_only=False):
     prev = {}
     warnings = 0
     while True:
@@ -239,9 +241,11 @@ def watch(server_only=False):
             raise RuntimeError("资源保护触发，正在停服。" + warning)
         helpers = pids(state, HELPER)
         if helpers:
-            limit_idle_wait(helpers, 5)
+            limit_idle_wait(helpers, 5, server)
         else:
-            time.sleep(5)
+            # Wake immediately on stop, retaining the normal sampling interval.
+            with suppress(subprocess.TimeoutExpired):
+                server.wait(timeout=5)
 
 
 def run(server_only=False):
@@ -258,7 +262,7 @@ def run(server_only=False):
         print("本机 GM 管理页 http://127.0.0.1:18100/gm/")
         if server_only:
             print("仅本机管理。保留此窗口，按 Control+C 停服。")
-            watch(server_only=True)
+            watch(child, server_only=True)
             return
         print("正在启动桌面客户端…")
         control("start-client")
@@ -266,7 +270,7 @@ def run(server_only=False):
             "仅本机。账号 1000001（糖一），请使用发行版测试口令，不要输入真实 QQ 密码。"
         )
         print("保留此窗口。游戏退出后自动停服，也可在此按 Control+C。")
-        watch()
+        watch(child)
     finally:
         stop()
         if child is not None:

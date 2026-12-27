@@ -66,6 +66,24 @@ CLIENT="$ROOT/QQTang-Local/runtime/client-patched"
 
 中文显示为方框时检查所用前缀的简体中文代码页和可用中文字体。在本机验证中，Wine 的字体替换将 SimSun、NSimSun、SimHei、Microsoft YaHei 和 MS Shell Dlg 映射到 STSong。
 
+终端可以直接执行 `"$ROOT/qqt.sh" help`。如果 `~/.local/bin` 已在 PATH 中且没有同名命令，可建立快捷入口。
+
+```sh
+mkdir -p "$HOME/.local/bin"
+ln -s "$ROOT/qqt.sh" "$HOME/.local/bin/qqt"
+```
+
+| 命令 | 用途 |
+| --- | --- |
+| `qqt start` | 启动本机服务端和客户端。自动创建的服务端随最后一个客户端关闭。已有服务端时保留原来的启停方式。 |
+| `qqt server` | 只启动本机服务端和 GM，关闭游戏后仍保留服务。 |
+| `qqt client` | 在本机服务运行时打开第一个游戏窗口。重复执行不会双开。 |
+| `qqt second` | 加开第二个窗口，沿用双开前的资源检查。 |
+| `qqt status` | 查看服务端和客户端进程号、进程组内存及本机 GM 地址。 |
+| `qqt stop` | 关闭本机两个窗口、服务和保护进程。请先结束对局。 |
+
+命令行启动会在后台保留保护进程，命令返回后可关闭终端。启动日志位于 `$ROOT/logs/launcher.log`。原有 Finder 入口仍可用。
+
 - 双击「启动桌面版.command」启动原生服务端和一个客户端。保留启动窗口。选区只有一个小区时可用 F2 进入大厅，F4 从大厅进商城。
 - 双击「加开第二个客户端.command」可再开一个窗口，手动使用不同的本地测试号。只需要管理页时用「只启动本机服务端.command」。
 - 正常退出最后一个客户端会停服。也可在启动终端按 Control+C，或双击「关闭桌面版.command」。请先结束对局。
