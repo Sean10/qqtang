@@ -50,11 +50,11 @@ class DesktopTests(TestCase):
             f = Path(tmp) / "login.json"
             self.assertFalse(desktop.helper_is_idle(f))
             for stage, auth, expected in [
-                ("armed", False, True),
+                ("armed", False, False),
                 ("armed", True, False),
                 ("lobby_prepared", True, True),
                 ("lobby_prepared", False, False),
-                ("login_replayed", True, False),
+                ("login_replayed", True, True),
                 ("authenticated", True, False),
                 ("loading", False, False),
             ]:
@@ -63,28 +63,22 @@ class DesktopTests(TestCase):
             f.write_text("{")
             self.assertFalse(desktop.helper_is_idle(f))
 
-    def test_waiting_for_region_only_limits_stable_authenticated_helper(self):
+    def test_only_limit_own_helper_after_authentication(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "login.json"
             for authenticated in (False, True):
-                path.write_text(
-                    json.dumps(
-                        {
-                            "stage": "login_replayed",
-                            "authenticated": authenticated,
-                            "pid": 42,
-                        }
-                    )
-                )
-                with patch.object(
-                    desktop.time, "time", return_value=path.stat().st_mtime + 29
-                ):
-                    self.assertFalse(desktop.helper_is_idle(path, 42))
-                with patch.object(
-                    desktop.time, "time", return_value=path.stat().st_mtime + 30
-                ):
-                    self.assertEqual(desktop.helper_is_idle(path, 42), authenticated)
-                    self.assertFalse(desktop.helper_is_idle(path, 43))
+                state = {"stage": "login_replayed", "authenticated": authenticated, "pid": 42}
+                path.write_text(json.dumps(state))
+                self.assertEqual(desktop.helper_is_idle(path, 42), authenticated)
+                self.assertFalse(desktop.helper_is_idle(path, 43))
+
+    def test_limiter_notices_success_without_waiting_a_full_watch_cycle(self):
+        with patch.object(desktop, "helper_details", return_value=(None, None, 42)), patch.object(
+            desktop, "helper_is_idle", return_value=False
+        ), patch.object(desktop.time, "sleep", side_effect=KeyboardInterrupt) as pause:
+            with self.assertRaises(KeyboardInterrupt):
+                desktop.limit_idle_wait([123], 5)
+            self.assertLessEqual(pause.call_args.args[0], 0.1)
 
     def test_only_own_client_and_servers_count(self):
         state = {

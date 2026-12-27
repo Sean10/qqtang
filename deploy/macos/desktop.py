@@ -29,7 +29,6 @@ HELPER = "qqt-login-immediate.exe"
 CLIENT = "Client.exe"
 SERVER = MAC_SERVER.name
 SECOND_CLIENT_LIMIT_MIB = 1600
-REGION_IDLE_SECONDS = 30
 
 
 def command(action):
@@ -143,21 +142,13 @@ def helper_is_idle(path, client_pid=None):
         state = json.loads(path.read_bytes())
         if client_pid is not None and state.get("pid") != client_pid:
             return False
-        if state.get("stage") == "login_replayed":
-            # Keep full speed during login and the initial directory handoff.
-            return (
-                state.get("authenticated") is True
-                and time.time() - path.stat().st_mtime >= REGION_IDLE_SECONDS
-            )
     except (FileNotFoundError, json.JSONDecodeError):
         return False
-    if state.get("stage") == "lobby_prepared":
-        return state.get("authenticated") is True
-    return (
-        state.get("stage") == "armed"
-        and state.get("authenticated") is False
-        and not state.get("sso_module_loaded")
-        and not state.get("auth_attempts")
+    # The helper stays "armed" on disk until authentication finishes.
+    # Suspending it here would stall a login that is already in progress.
+    return state.get("authenticated") is True and state.get("stage") in (
+        "login_replayed",
+        "lobby_prepared",
     )
 
 
@@ -191,7 +182,7 @@ def limit_idle_wait(helpers, seconds):
                     paused.append(p)
                     with suppress(psutil.NoSuchProcess):
                         p.suspend()
-            time.sleep(0.16 if paused else max(0, deadline - time.monotonic()))
+            time.sleep(min(0.16 if paused else 0.1, max(0, deadline - time.monotonic())))
         finally:
             for p in paused:
                 with suppress(psutil.NoSuchProcess):
